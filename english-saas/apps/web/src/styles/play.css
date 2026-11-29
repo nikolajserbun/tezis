@@ -523,6 +523,24 @@
 .app-play-tabs button { display: grid; gap: 2px; justify-items: center; padding: 6px; border: 0; background: transparent; color: #9a91b6; font-size: 10px; font-weight: 800; }
 .app-play-tabs button span { font-size: 18px; }
 .app-play-tabs button.is-active { color: var(--p-mint); }
+.app-play-tree-link { display: block; width: 100%; margin-top: 22px; padding: 15px 16px; border: 2px solid #d9f3e8; border-radius: 18px; background: #eafaf4; color: #17795c; text-align: left; font-size: 13px; font-weight: 900; }
+.app-play-tree-link b { color: #0f6b50; }
+.app-play-tree { margin-top: 20px; display: grid; gap: 14px; }
+.app-play-tree-course { padding: 14px; border-radius: 20px; background: #fff; border: 2px solid #eee9f8; }
+.app-play-tree-course-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-bottom: 10px; border-bottom: 2px dashed #efeaf9; }
+.app-play-tree-course-head strong { font-size: 15px; font-weight: 900; }
+.app-play-tree-course-head small { padding: 4px 8px; border-radius: 999px; background: #fff2c4; color: #7a5d18; font-size: 10px; font-weight: 900; }
+.app-play-tree-module { margin-top: 12px; }
+.app-play-tree-module-head { color: #8077a1; font-size: 12px; font-weight: 900; }
+.app-play-tree-lesson { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 11px 12px; border-radius: 15px; background: #f7f4fd; border: 2px solid transparent; transition: transform .15s ease, border-color .15s ease; }
+.app-play-tree-lesson:hover { transform: translateY(-2px); border-color: #d9f3e8; }
+.app-play-tree-check { flex: 0 0 auto; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--p-mint); color: #fff; font-weight: 900; }
+.app-play-tree-text { flex: 1; min-width: 0; }
+.app-play-tree-text b { display: block; font-size: 13px; font-weight: 900; }
+.app-play-tree-text small { display: block; margin-top: 2px; color: #8c82ab; font-size: 11px; }
+.app-play-tree-again { flex: 0 0 auto; color: #17795c; font-size: 11px; font-weight: 900; }
+.app-play-empty { margin-top: 24px; padding: 24px 16px; border-radius: 20px; background: #fff; border: 2px dashed #e4dcf5; text-align: center; }
+.app-play-empty p { color: #8077a1; font-size: 13px; font-weight: 700; }
 
 /* ---------- motion ---------- */
 @keyframes conceptDrift { from { transform: translate3d(0,0,0); } to { transform: translate3d(60px,40px,0); } }

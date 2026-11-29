@@ -2,18 +2,30 @@
 
 import { useEffect, useState } from "react";
 import { Mascot } from "@/components/Mascot";
+import { TelegramLoginWidget } from "@/components/TelegramLoginWidget";
+import type { CompletedCourse } from "./page";
 
 type MiniUser = { id: string; name: string | null; email: string | null; role: string };
-type Tab = "login" | "lesson" | "progress";
+type Tab = "login" | "lesson" | "progress" | "completed";
 type TelegramState = "checking" | "available" | "unavailable";
 
 type Props = {
   initialUser: MiniUser | null;
   lessonHref: string;
   lessonTitle: string;
+  completedTree: CompletedCourse[];
+  botUsername: string;
+  telegramAuthUrl: string;
 };
 
-export function MiniAppClient({ initialUser, lessonHref, lessonTitle }: Props) {
+export function MiniAppClient({
+  initialUser,
+  lessonHref,
+  lessonTitle,
+  completedTree,
+  botUsername,
+  telegramAuthUrl,
+}: Props) {
   const [user, setUser] = useState<MiniUser | null>(initialUser);
   const [tab, setTab] = useState<Tab>(initialUser ? "lesson" : "login");
   const [telegram, setTelegram] = useState<TelegramState>("checking");
@@ -21,6 +33,11 @@ export function MiniAppClient({ initialUser, lessonHref, lessonTitle }: Props) {
   const [error, setError] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+
+  const completedCount = completedTree.reduce(
+    (sum, course) => sum + course.modules.reduce((total, module) => total + module.lessons.length, 0),
+    0,
+  );
 
   useEffect(() => {
     const tg = (window as any).Telegram?.WebApp;
@@ -105,11 +122,17 @@ export function MiniAppClient({ initialUser, lessonHref, lessonTitle }: Props) {
           </div>
           <p className="app-play-hint app-play-hint--left">После входа сразу откроется урок.</p>
 
-          {telegram === "available" && (
+          {telegram === "available" ? (
             <button type="button" onClick={loginWithTelegram} className="app-play-primary" disabled={busy}>
               {busy ? "Входим..." : "Войти или зарегистрироваться через Telegram"}
             </button>
-          )}
+          ) : telegram === "unavailable" && botUsername ? (
+            <TelegramLoginWidget
+              bot={botUsername}
+              authUrl={telegramAuthUrl}
+              label="Войти или зарегистрироваться через Telegram"
+            />
+          ) : null}
 
           <div className="app-play-login-card">
             <form onSubmit={loginWithPassword} className="play-form">
@@ -184,6 +207,10 @@ export function MiniAppClient({ initialUser, lessonHref, lessonTitle }: Props) {
             <small>Откройте кабинет, чтобы увидеть баллы</small>
           </div>
 
+          <button type="button" className="app-play-tree-link" onClick={() => setTab("completed")}>
+            ✓ Пройденные уроки <b>{completedCount}</b> · посмотреть и повторить →
+          </button>
+
           <div className="app-play-badges">
             <span className="is-on">🔥</span><span className="is-on">🎯</span><span>💬</span><span>🏆</span>
           </div>
@@ -195,10 +222,57 @@ export function MiniAppClient({ initialUser, lessonHref, lessonTitle }: Props) {
         </section>
       )}
 
+      {tab === "completed" && (
+        <section className="app-play-screen">
+          <div className="app-play-hello">
+            <div><span>Ваш путь</span><h2>Пройденные уроки</h2></div>
+            <Mascot mood="cheer" className="app-play-hello-mascot" />
+          </div>
+
+          {completedCount === 0 ? (
+            <div className="app-play-empty">
+              <p>Вы ещё не прошли ни одного урока.</p>
+              <button type="button" className="play-btn play-btn--primary" onClick={() => setTab("lesson")}>
+                К текущему уроку
+              </button>
+            </div>
+          ) : (
+            <div className="app-play-tree">
+              {completedTree.map((course) => (
+                <div key={course.id} className="app-play-tree-course">
+                  <div className="app-play-tree-course-head">
+                    <strong>{course.title}</strong>
+                    <small>{course.level}</small>
+                  </div>
+                  {course.modules.map((module) => (
+                    <div key={module.id} className="app-play-tree-module">
+                      <div className="app-play-tree-module-head">{module.order}. {module.title}</div>
+                      {module.lessons.map((lesson) => (
+                        <a key={lesson.id} href={lesson.href} className="app-play-tree-lesson">
+                          <span className="app-play-tree-check" aria-hidden="true">✓</span>
+                          <span className="app-play-tree-text">
+                            <b>{lesson.order}. {lesson.title}</b>
+                            <small>{lesson.minutes} мин · баллы {lesson.score}</small>
+                          </span>
+                          <span className="app-play-tree-again">Пройти снова →</span>
+                        </a>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {user && (
-        <nav className="app-play-tabs app-play-tabs--two" aria-label="Разделы Mini App">
+        <nav className="app-play-tabs" aria-label="Разделы Mini App">
           <button type="button" className={tab === "lesson" ? "is-active" : ""} onClick={() => setTab("lesson")} aria-current={tab === "lesson" ? "page" : undefined}>
             <span aria-hidden="true">▷</span>Урок
+          </button>
+          <button type="button" className={tab === "completed" ? "is-active" : ""} onClick={() => setTab("completed")} aria-current={tab === "completed" ? "page" : undefined}>
+            <span aria-hidden="true">✓</span>Пройденное
           </button>
           <button type="button" className={tab === "progress" ? "is-active" : ""} onClick={() => setTab("progress")} aria-current={tab === "progress" ? "page" : undefined}>
             <span aria-hidden="true">★</span>Прогресс

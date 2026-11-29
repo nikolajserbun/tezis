@@ -150,22 +150,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="play-mini wrap">
-        <div className="play-mini-visual">
-          <div className="play-mini-card">
-            <span>Урок 3 · Знакомство</span>
-            <strong>Продолжить</strong>
-            <i><em /></i>
-          </div>
-          <Mascot className="play-mini-mascot" />
-        </div>
-        <div className="play-mini-copy">
-          <h2>В Telegram ещё удобнее</h2>
-          <p>Mini App открывается в чате: та же серия, тот же персонаж, тот же ритм.</p>
-          <a href="/miniapp" className="play-btn play-btn--primary">Открыть Mini App</a>
-        </div>
-      </section>
-
       <PlayFooter />
     </main>
   );

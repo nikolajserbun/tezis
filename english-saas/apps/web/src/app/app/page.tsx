@@ -97,18 +97,6 @@ export default async function LearnerDashboardPage() {
         </div>
       </section>
 
-      <section className="play-mini wrap">
-        <div className="play-mini-visual">
-          <div className="play-mini-card"><span>Следующий шаг</span><strong>Продолжить путь</strong><i><em /></i></div>
-          <Mascot className="play-mini-mascot" />
-        </div>
-        <div className="play-mini-copy">
-          <h2>Учитесь в Telegram</h2>
-          <p>Today, урок, AI-чат, практика речи и прогресс — в Mini App внутри чата.</p>
-          <a href="/miniapp" className="play-btn play-btn--primary">Открыть Mini App</a>
-        </div>
-      </section>
-
       <PlayFooter />
     </main>
   );
