@@ -48,6 +48,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@english-saas/bot':
+        specifier: workspace:*
+        version: link:../bot
       '@english-saas/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -63,6 +66,9 @@ importers:
       bcryptjs:
         specifier: ^3.0.3
         version: 3.0.3
+      grammy:
+        specifier: ^1.36.3
+        version: 1.48.0
       jose:
         specifier: ^6.2.18
         version: 6.2.18

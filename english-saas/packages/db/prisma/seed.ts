@@ -49,8 +49,12 @@ async function main() {
     },
   });
 
-  const ownerEmail = "owner@english-saas.local";
-  const ownerPasswordHash = await bcrypt.hash("Owner12345!", 12);
+  const ownerEmail = process.env.SEED_OWNER_EMAIL ?? "owner@english-saas.local";
+  const ownerPassword =
+    process.env.SEED_OWNER_PASSWORD ??
+    (process.env.NODE_ENV === "production" ? undefined : "Owner12345!");
+  if (!ownerPassword) throw new Error("SEED_OWNER_PASSWORD is required when NODE_ENV=production");
+  const ownerPasswordHash = await bcrypt.hash(ownerPassword, 12);
   await prisma.user.upsert({
     where: { email: ownerEmail },
     update: { role: Role.OWNER, passwordHash: ownerPasswordHash, status: "ACTIVE" },

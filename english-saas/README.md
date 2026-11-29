@@ -10,7 +10,7 @@ SaaS-платформа для изучения английского (РФ/С�
 - **DB:** PostgreSQL + Prisma
 - **Cache/Jobs:** Redis + BullMQ
 - **Bot:** grammY
-- **Billing:** YooKassa + Telegram Stars (адаптеры, идемпотентные webhooks)
+- **Billing:** Telegram Stars (YooKassa-адаптер оставлен опционально)
 - **AI/Speech:** provider adapters (LLM, STT, pronunciation assessment)
 
 ## Быстрый старт
@@ -33,6 +33,27 @@ pnpm dev
 - `packages/db` — Prisma schema/migrations/seed
 - `packages/shared` — Zod-схемы, типы, RBAC, доменные константы
 - `packages/integrations` — адаптеры платежей, AI, STT, Telegram
+
+## Деплой (Vercel + Supabase)
+
+Production: `https://english-saas-ten.vercel.app`. Vercel-проект `english-saas`, Root Directory `english-saas/apps/web`, Node 24.x. Сборка: `pnpm --filter @english-saas/db db:generate && pnpm build`. База — Supabase Postgres (session pooler, `?sslmode=require`), дополнительные файлы исходников из монорепозитория включены (`sourceFilesOutsideRootDirectory`).
+
+Обязательные env в Vercel (Production и Preview): `DATABASE_URL`, `AUTH_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `WEB_URL`, `AUTH_URL`, `MINIAPP_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`, `AI_PROVIDER`, `SPEECH_PROVIDER`, `STT_PROVIDER`, `SPEECH_ASSESSMENT_PROVIDER`, `STARS_START_PRICE`, `STARS_PRO_PRICE`.
+
+Схема и сид на production применяются вручную:
+
+```bash
+DATABASE_URL=... pnpm --filter @english-saas/db exec prisma db push
+SEED_OWNER_PASSWORD=... NODE_ENV=production pnpm --filter @english-saas/db db:seed
+```
+
+Регистрация Telegram webhook после деплоя:
+
+```bash
+WEB_URL=https://english-saas-ten.vercel.app pnpm --filter @english-saas/bot set-webhook
+```
+
+Webhook-функция бота: `/api/telegram/webhook` (проверяет `X-Telegram-Bot-Api-Secret-Token`). Аудио на Vercel хранится как data URL в БД до подключения S3/Blob.
 
 ## Принципы (hard-to-change)
 

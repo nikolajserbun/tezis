@@ -12,11 +12,13 @@
     "test": "echo 'test:web'"
   },
   "dependencies": {
+    "@english-saas/bot": "workspace:*",
     "@english-saas/db": "workspace:*",
     "@english-saas/integrations": "workspace:*",
     "@english-saas/shared": "workspace:*",
     "@prisma/client": "^6.8.2",
     "bcryptjs": "^3.0.3",
+    "grammy": "^1.36.3",
     "jose": "^6.2.18",
     "next": "^15.3.3",
     "react": "^19.1.0",
