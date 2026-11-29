@@ -6,3 +6,4 @@ export * from "./ai/gemini";
 export * from "./speech/provider";
 export * from "./speech/gemini";
 export * from "./telegram/init-data";
+export * from "./telegram/widget";

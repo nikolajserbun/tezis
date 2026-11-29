@@ -1,9 +1,14 @@
 import { loginAction } from "@/lib/actions";
+import { safeNext } from "@/lib/safe-next";
 import { Mascot } from "@/components/Mascot";
 import { PlayHeader } from "@/components/PlayHeader";
 import { PlayFooter } from "@/components/PlayFooter";
+import { TelegramLoginButton } from "@/components/TelegramLoginButton";
 
-export default function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const sp = await searchParams;
+  const next = safeNext(sp.next, "/app");
+
   return (
     <main className="play" id="top">
       <PlayHeader actions={<a href="/register" className="play-nav-cta">Регистрация</a>} />
@@ -14,8 +19,11 @@ export default function LoginPage() {
               <div><span>С возвращением</span><h1>Вход</h1></div>
               <Mascot mood="cheer" className="app-play-hello-mascot" />
             </div>
-            <p className="play-art-label">Войдите в кабинет ученика или админ-панель.</p>
+            <p className="play-art-label">Войдите через Telegram или по email.</p>
+            <TelegramLoginButton next={next} label="Быстрый вход через Telegram" />
+            <div className="play-art-label">или по email</div>
             <form action={async (formData) => { "use server"; await loginAction(null, formData); }} className="play-form">
+              <input type="hidden" name="next" value={next} />
               <label className="play-field">Email<input name="email" type="email" required className="play-input" /></label>
               <label className="play-field">Пароль<input name="password" type="password" required className="play-input" /></label>
               <button type="submit" className="play-btn play-btn--primary">Войти</button>

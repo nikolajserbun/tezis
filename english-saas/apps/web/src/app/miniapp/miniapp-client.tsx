@@ -107,7 +107,7 @@ export function MiniAppClient({ initialUser, lessonHref, lessonTitle }: Props) {
 
           {telegram === "available" && (
             <button type="button" onClick={loginWithTelegram} className="app-play-primary" disabled={busy}>
-              {busy ? "Входим..." : "Войти через Telegram"}
+              {busy ? "Входим..." : "Войти или зарегистрироваться через Telegram"}
             </button>
           )}
 

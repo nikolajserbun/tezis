@@ -5,6 +5,7 @@ import { prisma } from "./db";
 import { clearSession, createSession, getCurrentUser, hashPassword, requireAdminRole, verifyPassword } from "./auth";
 import { loginSchema, registerSchema, courseSchema, moduleSchema, lessonSchema } from "./validators";
 import { exercisePayloadSchema, Role } from "@english-saas/shared";
+import { safeNext } from "./safe-next";
 
 function formString(form: FormData, key: string) {
   const v = form.get(key);
@@ -34,7 +35,7 @@ export async function registerAction(_: unknown, formData: FormData) {
     },
   });
   await createSession(user.id);
-  redirect("/app");
+  redirect(safeNext(formString(formData, "next"), "/app") as any);
 }
 
 export async function loginAction(_: unknown, formData: FormData) {
@@ -48,7 +49,7 @@ export async function loginAction(_: unknown, formData: FormData) {
   const ok = await verifyPassword(parsed.data.password, user.passwordHash);
   if (!ok) return { error: "Неверный email или пароль" };
   await createSession(user.id);
-  redirect(requireAdminRole(user.role) ? "/admin" : "/app");
+  redirect(safeNext(formString(formData, "next"), requireAdminRole(user.role) ? "/admin" : "/app") as any);
 }
 
 export async function logoutAction() {
