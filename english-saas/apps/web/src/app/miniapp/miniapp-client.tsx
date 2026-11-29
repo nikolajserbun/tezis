@@ -94,25 +94,64 @@ export function MiniAppClient({
     }
   }, [applyUser, router]);
 
-  useEffect(() => {
+  const readTelegram = useCallback(() => {
     const tg = (window as any).Telegram?.WebApp;
     tg?.ready?.();
     tg?.expand?.();
-    const initData = tg?.initData;
+    return tg?.initData ?? "";
+  }, []);
 
-    if (initData) {
-      setTelegram("available");
-      if (initialUser) {
-        setAutoAuth("idle");
-      } else if (!autoAuthStarted.current) {
-        autoAuthStarted.current = true;
-        void authenticateWithInitData(initData);
-      }
-    } else {
-      setTelegram("unavailable");
+  const acceptTelegram = useCallback((initData: string) => {
+    setTelegram("available");
+    if (initialUser) {
       setAutoAuth("idle");
+    } else if (!autoAuthStarted.current) {
+      autoAuthStarted.current = true;
+      void authenticateWithInitData(initData);
     }
   }, [initialUser, authenticateWithInitData]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timer: number | undefined;
+    let attempts = 0;
+
+    // The Telegram SDK can arrive slightly after hydration. Poll briefly so a
+    // Mini App opened via the bot button authenticates without a manual retry.
+    const check = () => {
+      if (cancelled) return;
+      const initData = readTelegram();
+      if (initData) {
+        acceptTelegram(initData);
+        return;
+      }
+      attempts += 1;
+      if (attempts <= 20) {
+        timer = window.setTimeout(check, 150);
+      } else {
+        setTelegram("unavailable");
+        setAutoAuth("idle");
+      }
+    };
+
+    check();
+    return () => {
+      cancelled = true;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [readTelegram, acceptTelegram]);
+
+  const retryTelegram = () => {
+    const initData = readTelegram();
+    if (!initData) {
+      setTelegram("unavailable");
+      setError("Откройте Mini App кнопкой «Открыть обучение» в боте — только так Telegram передаст данные аккаунта.");
+      return;
+    }
+    autoAuthStarted.current = false;
+    setError("");
+    acceptTelegram(initData);
+  };
 
   useEffect(() => {
     if (initialUser) {
@@ -154,9 +193,9 @@ export function MiniAppClient({
   };
 
   const loginWithTelegram = async () => {
-    const initData = (window as any).Telegram?.WebApp?.initData;
+    const initData = readTelegram();
     if (!initData) {
-      setError("Откройте Mini App из Telegram, чтобы войти через аккаунт бота.");
+      setError("Откройте Mini App кнопкой «Открыть обучение» в боте.");
       return;
     }
     await authenticateWithInitData(initData);
@@ -198,9 +237,14 @@ export function MiniAppClient({
           ) : telegram === "unavailable" && botUsername ? (
             <>
               <a href={`https://t.me/${botUsername}?start=menu`} className="app-play-primary" target="_blank" rel="noreferrer">
-                Открыть бота и нажать /start
+                Открыть бота
               </a>
-              <p className="app-play-hint">После /start вернитесь сюда через кнопку Mini App.</p>
+              <button type="button" onClick={retryTelegram} className="app-play-primary" disabled={busy}>
+                Проверить вход
+              </button>
+              <p className="app-play-hint">
+                В боте нажмите /start, затем «Открыть обучение». Так Telegram передаст аккаунт в Mini App.
+              </p>
             </>
           ) : null}
           {error && <div className="play-form-error">{error}</div>}
