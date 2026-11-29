@@ -18,27 +18,6 @@ from app.models import User, UserRole
 router = Router(name="admin")
 
 
-@router.message(Command("admin"))
-async def cmd_admin(
-    message: Message, user: User, state: FSMContext
-) -> None:
-    await state.clear()
-    if not user.is_owner:
-        await message.answer(
-            "Админ-панель доступна только владельцу проекта.\n\n"
-            "Если вы владелец — укажите свой Telegram ID в переменной OWNER_TG_ID.",
-            reply_markup=kb.back("menu:main"),
-        )
-        return
-    await message.answer(
-        "⚙️ <b>Админ-панель</b>\n\n"
-        f"Откройте панель управления: {settings.frontend_url.rstrip('/')}/admin\n\n"
-        "Там доступны метрики, пользователи, товары, заказы, подписки, рассылки, "
-        "выплаты, поддержка, настройки и журнал действий.",
-        reply_markup=kb.admin_panel(),
-    )
-
-
 @router.message(Command("login"))
 async def cmd_login(
     message: Message,
