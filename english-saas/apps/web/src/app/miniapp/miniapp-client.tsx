@@ -3,36 +3,88 @@
 import { useEffect, useState } from "react";
 import { Mascot } from "@/components/Mascot";
 
-type State = { status: "loading" | "ready" | "error" | "browser"; message: string; user?: any };
-type Tab = "home" | "lesson" | "progress";
+type MiniUser = { id: string; name: string | null; email: string | null; role: string };
+type Tab = "login" | "lesson" | "progress";
+type TelegramState = "checking" | "available" | "unavailable";
 
-export function MiniAppClient() {
-  const [state, setState] = useState<State>({ status: "loading", message: "Проверяем Telegram initData..." });
-  const [tab, setTab] = useState<Tab>("home");
+type Props = {
+  initialUser: MiniUser | null;
+  lessonHref: string;
+  lessonTitle: string;
+};
+
+export function MiniAppClient({ initialUser, lessonHref, lessonTitle }: Props) {
+  const [user, setUser] = useState<MiniUser | null>(initialUser);
+  const [tab, setTab] = useState<Tab>(initialUser ? "lesson" : "login");
+  const [telegram, setTelegram] = useState<TelegramState>("checking");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
 
   useEffect(() => {
     const tg = (window as any).Telegram?.WebApp;
-    const initData = tg?.initData;
-    if (!initData) {
-      setState({ status: "browser", message: "Открыто вне Telegram. Для полной авторизации откройте Mini App из бота." });
-      return;
-    }
-    tg.ready?.();
-    fetch("/api/telegram/init-data", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ initData }),
-    })
-      .then(async (r) => {
-        const data = await r.json();
-        if (!r.ok) throw new Error(data.error || "Ошибка авторизации");
-        setState({ status: "ready", message: "Сессия создана через Telegram initData.", user: data.user });
-      })
-      .catch((e) => setState({ status: "error", message: e.message || "Ошибка авторизации" }));
+    tg?.ready?.();
+    tg?.expand?.();
+    setTelegram(tg?.initData ? "available" : "unavailable");
   }, []);
 
-  const statusText = state.status === "ready" ? "Внутри Telegram" : state.status === "loading" ? "Проверка..." : state.status === "error" ? "Ошибка" : "Браузер";
-  const name = state.user?.name || state.user?.firstName;
+  const finishLogin = (next: any) => {
+    setUser({
+      id: String(next?.id ?? ""),
+      name: next?.name ?? null,
+      email: next?.email ?? null,
+      role: next?.role ?? "STUDENT",
+    });
+    setError("");
+    setTab("lesson");
+  };
+
+  const loginWithTelegram = async () => {
+    const initData = (window as any).Telegram?.WebApp?.initData;
+    if (!initData) {
+      setError("Откройте Mini App из Telegram, чтобы войти через аккаунт бота.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/telegram/init-data", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ initData }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Не удалось войти через Telegram");
+      finishLogin(data.user);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не удалось войти через Telegram");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const loginWithPassword = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Не удалось войти");
+      finishLogin(data.user);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не удалось войти");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const statusText = user ? "В аккаунте" : "Вход";
 
   return (
     <div className="app-play">
@@ -41,49 +93,76 @@ export function MiniAppClient() {
         <div className="app-play-counters">
           <span>🔥 Mini App</span>
           <span>⚡ {statusText}</span>
-          <span>♥ {state.status === "ready" ? "✓" : "—"}</span>
+          <span>♥ {user ? "✓" : "—"}</span>
         </div>
       </header>
 
-      {tab === "home" && (
+      {tab === "login" && (
         <section className="app-play-screen">
           <div className="app-play-hello">
-            <div><span>{state.message}</span><h2>Продолжим?</h2></div>
+            <div><span>Сначала вход</span><h2>Войдите в аккаунт</h2></div>
             <Mascot mood="cheer" className="app-play-hello-mascot" />
           </div>
+          <p className="app-play-hint app-play-hint--left">После входа сразу откроется урок.</p>
 
-          <div className="app-play-goal">
-            <div className="app-play-goal-icon">🎯</div>
-            <div><strong>Цель дня</strong><span>Начните с первого урока</span></div>
-            <i><em /></i>
+          {telegram === "available" && (
+            <button type="button" onClick={loginWithTelegram} className="app-play-primary" disabled={busy}>
+              {busy ? "Входим..." : "Войти через Telegram"}
+            </button>
+          )}
+
+          <div className="app-play-login-card">
+            <form onSubmit={loginWithPassword} className="play-form">
+              <label className="play-field">Email
+                <input
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  className="play-input"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </label>
+              <label className="play-field">Пароль
+                <input
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  className="play-input"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </label>
+              {error && <div className="play-form-error">{error}</div>}
+              <button type="submit" className="play-btn play-btn--primary" disabled={busy}>
+                {busy ? "Входим..." : "Войти"}
+              </button>
+            </form>
           </div>
 
-          <a href="/app" className="app-play-primary">{name ? `Привет, ${name}!` : "Открыть уроки"}</a>
-          <p className="app-play-hint">Короткие уроки и живые фразы каждый день</p>
-
-          <div className="app-play-path-mini">
-            {["✓", "2", "3", "4", "5"].map((label, index) => (
-              <span key={index} className={index === 0 ? "is-active" : ""}>{label}</span>
-            ))}
-          </div>
+          <p className="app-play-hint">
+            Нет аккаунта? <a href="/register" className="play-link">Зарегистрироваться</a>
+          </p>
         </section>
       )}
 
       {tab === "lesson" && (
         <section className="app-play-screen">
-          <div className="app-play-lesson-top"><span>Урок</span><span>Mini App</span></div>
+          <div className="app-play-lesson-top"><span>{lessonTitle}</span><span>Mini App</span></div>
           <div className="app-play-bar"><i style={{ width: "20%" }} /></div>
           <div className="app-play-question">
             <Mascot mood="happy" className="app-play-question-mascot" />
             <div><span>Переведите</span><h2>Я работаю в Москве</h2></div>
           </div>
           <div className="app-play-options">
-            <a href="/app" className="play-choice is-correct">I work in Moscow</a>
-            <a href="/app" className="play-choice">I am work in Moscow</a>
-            <a href="/app" className="play-choice">I working in Moscow</a>
+            <a href={lessonHref} className="play-choice is-correct">I work in Moscow</a>
+            <a href={lessonHref} className="play-choice">I am work in Moscow</a>
+            <a href={lessonHref} className="play-choice">I working in Moscow</a>
           </div>
           <p className="app-play-hint">Полный сценарий урока — в кабинете</p>
-          <a href="/app" className="app-play-primary">Открыть упражнения</a>
+          <a href={lessonHref} className="app-play-primary">Открыть упражнения</a>
         </section>
       )}
 
@@ -116,17 +195,16 @@ export function MiniAppClient() {
         </section>
       )}
 
-      <nav className="app-play-tabs" aria-label="Разделы Mini App">
-        <button type="button" className={tab === "home" ? "is-active" : ""} onClick={() => setTab("home")} aria-current={tab === "home" ? "page" : undefined}>
-          <span aria-hidden="true">⌂</span>Главная
-        </button>
-        <button type="button" className={tab === "lesson" ? "is-active" : ""} onClick={() => setTab("lesson")} aria-current={tab === "lesson" ? "page" : undefined}>
-          <span aria-hidden="true">▷</span>Урок
-        </button>
-        <button type="button" className={tab === "progress" ? "is-active" : ""} onClick={() => setTab("progress")} aria-current={tab === "progress" ? "page" : undefined}>
-          <span aria-hidden="true">★</span>Прогресс
-        </button>
-      </nav>
+      {user && (
+        <nav className="app-play-tabs app-play-tabs--two" aria-label="Разделы Mini App">
+          <button type="button" className={tab === "lesson" ? "is-active" : ""} onClick={() => setTab("lesson")} aria-current={tab === "lesson" ? "page" : undefined}>
+            <span aria-hidden="true">▷</span>Урок
+          </button>
+          <button type="button" className={tab === "progress" ? "is-active" : ""} onClick={() => setTab("progress")} aria-current={tab === "progress" ? "page" : undefined}>
+            <span aria-hidden="true">★</span>Прогресс
+          </button>
+        </nav>
+      )}
     </div>
   );
 }
