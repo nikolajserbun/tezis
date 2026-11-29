@@ -1,6 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
+
+const SUPPORTED_TYPES = ["SINGLE_CHOICE", "MULTIPLE_CHOICE", "FILL_GAP", "MATCHING", "ORDERING"];
 
 type Props = {
   lessonId: string;
@@ -12,62 +14,6 @@ export function ExerciseCard({ lessonId, exercise, submitAction }: Props) {
   const p = exercise.payload;
   const last = exercise.attempts[0];
   const [answer, setAnswer] = useState<any>({});
-  const [speaking, setSpeaking] = useState<"idle" | "recording" | "processing" | "done">("idle");
-  const [transcript, setTranscript] = useState("");
-  const [speechError, setSpeechError] = useState("");
-  const recognitionRef = useRef<any>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-
-  const stopRecording = () => {
-    recognitionRef.current?.stop?.();
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") mediaRecorderRef.current.stop();
-  };
-
-  const blobToDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("No data url"));
-    reader.onerror = () => reject(reader.error ?? new Error("FileReader error"));
-    reader.readAsDataURL(blob);
-  });
-
-  const startRecording = async () => {
-    setSpeechError("");
-    setTranscript("");
-    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (SR) {
-      const rec = recognitionRef.current ?? new SR();
-      recognitionRef.current = rec;
-      rec.lang = "en-US";
-      rec.interimResults = true;
-      rec.continuous = true;
-      rec.onresult = (e: any) => {
-        const text = Array.from(e.results ?? []).map((r: any) => r[0]?.transcript ?? "").join(" ").trim();
-        setTranscript(text);
-      };
-      rec.onerror = () => {};
-      try { rec.start(); } catch {}
-    }
-
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setSpeechError("Запись аудио недоступна в этом браузере.");
-      setSpeaking("done");
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = recorder;
-      chunksRef.current = [];
-      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
-      recorder.onstop = () => { stream.getTracks().forEach((t) => t.stop()); setSpeaking((s) => s === "processing" ? s : "done"); };
-      recorder.start();
-      setSpeaking("recording");
-    } catch (e: any) {
-      setSpeechError(e?.message ?? "Не удалось начать запись");
-      setSpeaking("done");
-    }
-  };
 
   const submit = async () => {
     const fd = new FormData();
@@ -75,47 +21,6 @@ export function ExerciseCard({ lessonId, exercise, submitAction }: Props) {
     fd.set("exerciseId", exercise.id);
     fd.set("answer", JSON.stringify(answer));
     await submitAction(fd);
-  };
-
-  const submitSpeaking = async () => {
-    setSpeechError("");
-    setSpeaking("processing");
-    try {
-      const recorder = mediaRecorderRef.current;
-      let audioDataUrl: string | undefined;
-      if (recorder && chunksRef.current.length > 0) {
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
-        audioDataUrl = await blobToDataUrl(blob);
-      }
-      let resultTranscript = transcript;
-      let score = transcript ? Math.ceil(exercise.points * 0.8) : 0;
-      let assessment: any = null;
-
-      if (audioDataUrl) {
-        const res = await fetch("/api/speech/assess", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ audioDataUrl, targetText: p.targetText ?? exercise.prompt, locale: "en-US", exerciseId: exercise.id }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data?.error ?? "Speech assessment failed");
-        assessment = data.assessment ?? null;
-        resultTranscript = data.transcript ?? resultTranscript;
-        const overall = [assessment?.pronunciationScore, assessment?.fluencyScore, assessment?.accuracyScore].filter((n: any) => typeof n === "number");
-        const avg = overall.length ? overall.reduce((a: number, b: number) => a + b, 0) / overall.length : 0;
-        score = Math.max(0, Math.min(exercise.points, Math.round((avg / 100) * exercise.points)));
-      }
-
-      const fd = new FormData();
-      fd.set("lessonId", lessonId);
-      fd.set("exerciseId", exercise.id);
-      fd.set("answer", JSON.stringify({ transcript: resultTranscript, score, assessment, provider: audioDataUrl ? "speech_api" : "manual" }));
-      await submitAction(fd);
-      setSpeaking("done");
-    } catch (e: any) {
-      setSpeechError(e?.message ?? "Ошибка проверки речи");
-      setSpeaking("done");
-    }
   };
 
   return (
@@ -181,17 +86,6 @@ export function ExerciseCard({ lessonId, exercise, submitAction }: Props) {
         </div>
       )}
 
-      {p.type === "LISTENING" && (
-        <div className="play-lesson-options">
-          <audio controls src={p.audioUrl} className="w-full" />
-          <div className="play-art-label">{p.question}</div>
-          {p.options.map((o: any) => (
-            <label key={o.id} className="play-choice"><input type="radio" name={`q-${exercise.id}`} onChange={() => setAnswer({ value: o.id })} /> <span>{o.text}</span></label>
-          ))}
-          <button type="button" onClick={submit} className="play-btn play-btn--primary">Ответить</button>
-        </div>
-      )}
-
       {p.type === "ORDERING" && (
         <div className="play-lesson-options">
           <div className="play-art-label">Укажите порядок (индексы через запятую, например 1,0,2,3)</div>
@@ -204,25 +98,8 @@ export function ExerciseCard({ lessonId, exercise, submitAction }: Props) {
         </div>
       )}
 
-      {p.type === "SPEAKING_PROMPT" && (
-        <div className="play-lesson-options">
-          <div className="play-form-note"><b>Целевая фраза:</b> {p.targetText ?? exercise.prompt}</div>
-          <div className="play-art-label">Запишите голос: аудио отправится в `/api/speech/assess` (Gemini при настроенном ключе, иначе mock). Можно поправить транскрипт вручную.</div>
-          <div className="play-hero-actions">
-            <button
-              type="button"
-              className="play-btn play-btn--light"
-              onClick={speaking === "recording" ? stopRecording : startRecording}
-              disabled={speaking === "processing"}
-            >
-              {speaking === "recording" ? "Остановить запись" : speaking === "processing" ? "Проверяем..." : "Записать голос"}
-            </button>
-            <button type="button" onClick={submitSpeaking} disabled={speaking === "recording" || speaking === "processing"} className="play-btn play-btn--primary">Отправить на проверку</button>
-          </div>
-          {speaking === "recording" && <div className="play-form-note">Идёт запись... нажмите «Остановить запись», затем «Отправить на проверку».</div>}
-          {speechError && <div className="play-form-error">{speechError}</div>}
-          <textarea className="play-input" placeholder="Транскрипт/ответ" value={transcript} onChange={(e) => setTranscript(e.target.value)} />
-        </div>
+      {!SUPPORTED_TYPES.includes(p?.type) && (
+        <div className="play-form-note">Этот тип задания пока не используется.</div>
       )}
 
       {last && (

@@ -3,7 +3,9 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { ExerciseCard } from "@/components/ExerciseCard";
 import { submitAnswerAction } from "@/lib/submit-answer";
+import { skipLessonAction } from "@/lib/skip-lesson";
 import { getUserPlanCode, planRank, requiredPlanForLevel } from "@/lib/billing";
+import { LessonContent } from "@/components/LessonContent";
 import { Mascot } from "@/components/Mascot";
 import { PlayHeader } from "@/components/PlayHeader";
 import { PlayFooter } from "@/components/PlayFooter";
@@ -47,7 +49,14 @@ export default async function LessonPage({ params }: { params: Promise<{ id: str
             <span>Прогресс: <b>{progress?.status ?? "NOT_STARTED"}</b></span>
             <small>Баллы: {progress?.score ?? 0} · План: {planCode}</small>
           </div>
+          {!locked && (
+            <form action={skipLessonAction} className="lesson-skip-form">
+              <input type="hidden" name="lessonId" value={lesson.id} />
+              <button type="submit" className="play-btn">Пропустить урок →</button>
+            </form>
+          )}
         </div>
+        <LessonContent content={lesson.content} />
         {locked && (
           <div className="play-lesson-side">
             <Mascot mood="oops" className="play-lesson-mascot" />

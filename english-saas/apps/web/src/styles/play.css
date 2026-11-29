@@ -569,6 +569,75 @@
 @keyframes conceptRing { from { stroke-dashoffset: 302; } to { stroke-dashoffset: 60; } }
 @keyframes conceptGrow { from { width: 0; } }
 
+/* ---------- from-zero lesson content and branch ---------- */
+.lesson-content { margin-top: 22px; display: grid; gap: 14px; }
+.lesson-content-text { color: #6c628d; font-size: 15px; line-height: 1.65; }
+.lesson-content-list { margin-top: 10px; display: grid; gap: 8px; color: #6c628d; font-size: 14px; }
+.lesson-content-list li::before { content: "•"; color: var(--p-mint); margin-right: 10px; font-weight: 900; }
+.lesson-content-example { padding: 16px 18px; border-radius: 18px; background: #f3fffa; border: 2px solid #d9f3e8; }
+.lesson-content-example b { display: block; color: #17795c; font-size: 15px; }
+.lesson-content-example span { display: block; margin-top: 4px; color: #6c628d; font-size: 12px; }
+.lesson-content-table-wrap { overflow-x: auto; border-radius: 18px; border: 2px solid #ece6fa; }
+.lesson-content-table { width: 100%; border-collapse: collapse; background: #fff; font-size: 13px; }
+.lesson-content-table th { padding: 12px; background: #f7f4fd; text-align: left; color: var(--p-ink); font-weight: 900; }
+.lesson-content-table td { padding: 12px; border-top: 2px solid #f2eefb; color: #6c628d; }
+.lesson-skip-form { margin-top: 14px; }
+
+.lesson-path { margin-top: 20px; display: grid; }
+.lesson-path-step {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 22px;
+  padding: 16px 18px;
+  border-radius: 20px;
+  background: #fff;
+  border: 3px solid #ece6fa;
+  color: inherit;
+  text-decoration: none;
+  transition: transform .15s ease, border-color .15s ease;
+}
+.lesson-path-step:hover { transform: translateY(-2px); border-color: var(--p-violet); }
+.lesson-path-marker {
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #f3efff;
+  color: var(--p-violet);
+  font-weight: 900;
+}
+.lesson-path-step.is-completed .lesson-path-marker { background: var(--p-mint); color: #fff; }
+.lesson-path-step.is-skipped .lesson-path-marker { background: #fff2c4; color: #7a5d18; }
+.lesson-path-step.is-in_progress { border-color: var(--p-mint); }
+.lesson-path-body { flex: 1; min-width: 0; }
+.lesson-path-body b { display: block; font-size: 15px; font-weight: 900; }
+.lesson-path-body small { display: block; margin-top: 4px; color: #8c82ab; font-size: 11px; }
+.lesson-path-action { flex: 0 0 auto; color: #17795c; font-size: 11px; font-weight: 900; white-space: nowrap; }
+.lesson-path-line {
+  position: absolute;
+  left: 37px;
+  bottom: -22px;
+  width: 4px;
+  height: 22px;
+  border-radius: 999px;
+  background: #ded7f1;
+}
+.app-play-primary--light {
+  margin-top: 12px;
+  background: #fff;
+  color: #17795c;
+  border: 2px solid var(--p-mint);
+  box-shadow: 0 5px 0 #bfe9db;
+}
+@media (max-width: 720px) {
+  .lesson-path-action { display: none; }
+  .lesson-path-step { padding: 14px; }
+}
+
 /* ---------- responsive ---------- */
 @media (max-width: 1000px) {
   .motion-hero, .play-hero, .motion-try, .motion-mini, .play-mini, .play-lesson { grid-template-columns: 1fr; gap: 40px; }

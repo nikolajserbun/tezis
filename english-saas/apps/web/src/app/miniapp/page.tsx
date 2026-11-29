@@ -1,83 +1,13 @@
 import { getCurrentUser } from "@/lib/auth";
-import { prisma } from "@/lib/db";
+import { getLessonPath } from "@/lib/lesson-path";
+import { skipLessonAction } from "@/lib/skip-lesson";
 import { MiniAppClient } from "./miniapp-client";
-
-export type CompletedLesson = {
-  id: string;
-  title: string;
-  order: number;
-  href: string;
-  score: number;
-  minutes: number;
-};
-
-export type CompletedModule = { id: string; title: string; order: number; lessons: CompletedLesson[] };
-export type CompletedCourse = { id: string; title: string; level: string; modules: CompletedModule[] };
 
 export default async function MiniAppPage() {
   const user = await getCurrentUser();
-  const [lesson, progressRows] = await Promise.all([
-    prisma.lesson.findFirst({
-      where: { published: true },
-      orderBy: { order: "asc" },
-      select: { id: true, title: true },
-    }),
-    user
-      ? prisma.lessonProgress.findMany({
-          where: { userId: user.id, status: "COMPLETED" },
-          select: {
-            score: true,
-            lesson: {
-              select: {
-                id: true,
-                title: true,
-                order: true,
-                estimatedMinutes: true,
-                module: {
-                  select: { id: true, title: true, order: true, course: { select: { id: true, title: true, level: true } } },
-                },
-              },
-            },
-          },
-        })
-      : Promise.resolve([]),
-  ]);
-
-  const courses = new Map<string, CompletedCourse>();
-  for (const row of progressRows) {
-    const l = row.lesson;
-    const c = l.module.course;
-    const m = l.module;
-
-    let course = courses.get(c.id);
-    if (!course) {
-      course = { id: c.id, title: c.title, level: c.level, modules: [] };
-      courses.set(c.id, course);
-    }
-    let module = course.modules.find((item) => item.id === m.id);
-    if (!module) {
-      module = { id: m.id, title: m.title, order: m.order, lessons: [] };
-      course.modules.push(module);
-    }
-    module.lessons.push({
-      id: l.id,
-      title: l.title,
-      order: l.order,
-      href: `/app/lessons/${l.id}`,
-      score: row.score,
-      minutes: l.estimatedMinutes,
-    });
-  }
-
-  const completedTree = [...courses.values()]
-    .map((course) => ({
-      ...course,
-      modules: course.modules
-        .map((module) => ({ ...module, lessons: module.lessons.sort((a, b) => a.order - b.order) }))
-        .sort((a, b) => a.order - b.order),
-    }))
-    .sort((a, b) => a.title.localeCompare(b.title, "ru"));
-
+  const { steps, current } = user
+    ? await getLessonPath(user.id)
+    : { steps: [], current: null };
   const botUsername = process.env.TELEGRAM_BOT_USERNAME?.replace(/^@/, "") ?? "";
 
   return (
@@ -98,9 +28,9 @@ export default async function MiniAppPage() {
             goal: user.profile?.goal ?? null,
             studyMinutesPerDay: user.profile?.studyMinutesPerDay ?? 15,
           } : null}
-          lessonHref={lesson ? `/app/lessons/${lesson.id}` : "/app"}
-          lessonTitle={lesson?.title ?? "Первый урок"}
-          completedTree={completedTree}
+          lessonPath={steps}
+          currentLesson={current}
+          skipLessonAction={skipLessonAction}
           botUsername={botUsername}
         />
       </div>

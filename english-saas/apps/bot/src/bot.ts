@@ -51,7 +51,7 @@ export function createBot(): Bot {
 
   async function nextLessonText(userId: string) {
     const progress = await prisma.lessonProgress.findMany({
-      where: { userId, status: "COMPLETED" },
+      where: { userId, status: { in: ["COMPLETED", "SKIPPED"] } },
       select: { lessonId: true },
     });
     const lesson = await prisma.lesson.findFirst({
@@ -64,11 +64,12 @@ export function createBot(): Bot {
   }
 
   async function progressText(userId: string) {
-    const [completed, streak] = await Promise.all([
+    const [completed, skipped, streak] = await Promise.all([
       prisma.lessonProgress.count({ where: { userId, status: "COMPLETED" } }),
+      prisma.lessonProgress.count({ where: { userId, status: "SKIPPED" } }),
       prisma.streak.findUnique({ where: { userId } }),
     ]);
-    return `Прогресс: ${completed} уроков завершено\nСтрик: ${streak?.current ?? 0} дней\nКабинет: ${webUrl}/app`;
+    return `Прогресс: ${completed} уроков завершено, ${skipped} пропущено\nСтрик: ${streak?.current ?? 0} дней\nКабинет: ${webUrl}/app`;
   }
 
   function isAdminRole(role: string) {

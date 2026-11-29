@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Mascot } from "@/components/Mascot";
-import type { CompletedCourse } from "./page";
+import { LessonPath, type LessonPathStep } from "@/components/LessonPath";
 
 type MiniUser = {
   id: string;
@@ -21,9 +21,9 @@ type AutoAuthState = "checking" | "loading" | "idle" | "error";
 
 type Props = {
   initialUser: MiniUser | null;
-  lessonHref: string;
-  lessonTitle: string;
-  completedTree: CompletedCourse[];
+  lessonPath: LessonPathStep[];
+  currentLesson: LessonPathStep | null;
+  skipLessonAction: (formData: FormData) => Promise<void>;
   botUsername: string;
 };
 
@@ -33,9 +33,9 @@ const MINUTES = [10, 15, 20, 30] as const;
 
 export function MiniAppClient({
   initialUser,
-  lessonHref,
-  lessonTitle,
-  completedTree,
+  lessonPath,
+  currentLesson,
+  skipLessonAction,
   botUsername,
 }: Props) {
   const router = useRouter();
@@ -52,10 +52,7 @@ export function MiniAppClient({
   const [goal, setGoal] = useState<string>(initialUser?.goal ?? "");
   const [minutes, setMinutes] = useState<number>(initialUser?.studyMinutesPerDay ?? 15);
 
-  const completedCount = completedTree.reduce(
-    (sum, course) => sum + course.modules.reduce((total, module) => total + module.lessons.length, 0),
-    0,
-  );
+  const completedCount = lessonPath.filter((step) => step.status === "COMPLETED").length;
 
   const applyUser = useCallback((next: Partial<MiniUser> & { id: string }) => {
     setUser((prev) => ({
@@ -306,19 +303,36 @@ export function MiniAppClient({
 
       {tab === "lesson" && (
         <section className="app-play-screen">
-          <div className="app-play-lesson-top"><span>{lessonTitle}</span><span>Mini App</span></div>
-          <div className="app-play-bar"><i style={{ width: "20%" }} /></div>
+          <div className="app-play-lesson-top">
+            <span>{currentLesson?.title ?? "Все уроки пройдены"}</span>
+            <span>Mini App</span>
+          </div>
+          <div className="app-play-bar"><i style={{ width: `${Math.min(100, Math.round((completedCount / Math.max(1, lessonPath.length)) * 100))}%` }} /></div>
           <div className="app-play-question">
             <Mascot mood="happy" className="app-play-question-mascot" />
-            <div><span>Переведите</span><h2>Я работаю в Москве</h2></div>
+            <div>
+              <span>Следующий шаг</span>
+              <h2>{currentLesson?.title ?? "Ветка завершена"}</h2>
+            </div>
           </div>
-          <div className="app-play-options">
-            <a href={lessonHref} className="play-choice is-correct">I work in Moscow</a>
-            <a href={lessonHref} className="play-choice">I am work in Moscow</a>
-            <a href={lessonHref} className="play-choice">I working in Moscow</a>
-          </div>
-          <p className="app-play-hint">Полный сценарий урока — в кабинете</p>
-          <a href={lessonHref} className="app-play-primary">Открыть упражнения</a>
+          <p className="app-play-hint">
+            {currentLesson
+              ? `${currentLesson.minutes} мин · ${currentLesson.status === "IN_PROGRESS" ? "продолжайте" : "начните с первого задания"}`
+              : "Все уроки ветки пройдены или пропущены — выберите любой блок в ветке."}
+          </p>
+          {currentLesson && (
+            <>
+              <a href={currentLesson.href} className="app-play-primary">Открыть упражнения</a>
+              <form action={skipLessonAction}>
+                <input type="hidden" name="lessonId" value={currentLesson.id} />
+                <input type="hidden" name="returnTo" value="/miniapp" />
+                <button type="submit" className="app-play-primary app-play-primary--light">Пропустить урок</button>
+              </form>
+            </>
+          )}
+          <button type="button" className="app-play-tree-link" onClick={() => setTab("completed")}>
+            ✓ Ветка уроков · посмотреть и повторить →
+          </button>
         </section>
       )}
 
@@ -341,7 +355,7 @@ export function MiniAppClient({
           </div>
 
           <button type="button" className="app-play-tree-link" onClick={() => setTab("completed")}>
-            ✓ Пройденные уроки <b>{completedCount}</b> · посмотреть и повторить →
+            ✓ Ветка уроков: пройдено <b>{completedCount}</b> · выбрать блок →
           </button>
 
           <div className="app-play-badges">
@@ -358,43 +372,17 @@ export function MiniAppClient({
       {tab === "completed" && (
         <section className="app-play-screen">
           <div className="app-play-hello">
-            <div><span>Ваш путь</span><h2>Пройденные уроки</h2></div>
+            <div><span>Ваш путь</span><h2>Ветка уроков</h2></div>
             <Mascot mood="cheer" className="app-play-hello-mascot" />
           </div>
-
-          {completedCount === 0 ? (
-            <div className="app-play-empty">
-              <p>Вы ещё не прошли ни одного урока.</p>
-              <button type="button" className="play-btn play-btn--primary" onClick={() => setTab("lesson")}>
-                К текущему уроку
-              </button>
-            </div>
-          ) : (
-            <div className="app-play-tree">
-              {completedTree.map((course) => (
-                <div key={course.id} className="app-play-tree-course">
-                  <div className="app-play-tree-course-head">
-                    <strong>{course.title}</strong>
-                    <small>{course.level}</small>
-                  </div>
-                  {course.modules.map((module) => (
-                    <div key={module.id} className="app-play-tree-module">
-                      <div className="app-play-tree-module-head">{module.order}. {module.title}</div>
-                      {module.lessons.map((lesson) => (
-                        <a key={lesson.id} href={lesson.href} className="app-play-tree-lesson">
-                          <span className="app-play-tree-check" aria-hidden="true">✓</span>
-                          <span className="app-play-tree-text">
-                            <b>{lesson.order}. {lesson.title}</b>
-                            <small>{lesson.minutes} мин · баллы {lesson.score}</small>
-                          </span>
-                          <span className="app-play-tree-again">Пройти снова →</span>
-                        </a>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
+          <p className="app-play-hint app-play-hint--left">
+            Блоки идут по порядку: A → B → C. Пройденный или пропущенный урок можно выбрать снова.
+          </p>
+          <LessonPath steps={lessonPath} />
+          {currentLesson && (
+            <button type="button" className="app-play-primary app-play-primary--light" onClick={() => setTab("lesson")}>
+              К текущему уроку
+            </button>
           )}
         </section>
       )}
@@ -405,7 +393,7 @@ export function MiniAppClient({
             <span aria-hidden="true">▷</span>Урок
           </button>
           <button type="button" className={tab === "completed" ? "is-active" : ""} onClick={() => setTab("completed")} aria-current={tab === "completed" ? "page" : undefined}>
-            <span aria-hidden="true">✓</span>Пройденное
+            <span aria-hidden="true">✓</span>Ветка
           </button>
           <button type="button" className={tab === "progress" ? "is-active" : ""} onClick={() => setTab("progress")} aria-current={tab === "progress" ? "page" : undefined}>
             <span aria-hidden="true">★</span>Прогресс

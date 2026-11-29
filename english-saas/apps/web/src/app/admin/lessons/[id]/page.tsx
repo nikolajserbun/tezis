@@ -15,7 +15,12 @@ export default async function AdminLessonPage({ params, searchParams }: { params
     include: { module: { include: { course: true } }, exercises: { orderBy: { order: "asc" } } },
   });
   if (!lesson) notFound();
-  const type = sp.type && exerciseTemplates[sp.type] ? sp.type : "SINGLE_CHOICE";
+  // Templates stay in the codebase, but audio and speaking exercises are not
+  // offered in the admin UI while the from-zero course is in use.
+  const availableTypes = Object.keys(exerciseTemplates).filter(
+    (item) => item !== "LISTENING" && item !== "SPEAKING_PROMPT",
+  );
+  const type = sp.type && availableTypes.includes(sp.type) ? sp.type : "SINGLE_CHOICE";
   const template = exerciseTemplates[type];
 
   return (
@@ -28,7 +33,7 @@ export default async function AdminLessonPage({ params, searchParams }: { params
         <section className="rounded-2xl bg-white p-5 ring-1 ring-slate-200">
           <h2 className="font-semibold">Добавить упражнение</h2>
           <div className="mt-3 flex flex-wrap gap-2">
-            {Object.keys(exerciseTemplates).map((t) => (
+            {availableTypes.map((t) => (
               <Link key={t} href={`/admin/lessons/${lesson.id}?type=${t}`} className={`rounded-full border px-3 py-1 text-xs no-underline ${t===type?"bg-brand-700 text-white border-brand-700":"text-slate-700"}`}>{t}</Link>
             ))}
           </div>

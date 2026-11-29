@@ -1,7 +1,542 @@
 import bcrypt from "bcryptjs";
-import { PrismaClient, Role, CourseLevel, PlanInterval, ExerciseType } from "@prisma/client";
+import { PrismaClient, Role, CourseLevel, PlanInterval, ExerciseType, Prisma } from "@prisma/client";
 
 const prisma = new PrismaClient();
+type Json = Prisma.InputJsonValue;
+
+type ExerciseSeed = {
+  id: string;
+  lessonId: string;
+  order: number;
+  type: ExerciseType;
+  prompt: string;
+  points: number;
+  payload: Json;
+};
+
+const LESSON_A = "lesson-zero-a";
+const LESSON_B = "lesson-zero-b";
+const LESSON_C = "lesson-zero-c";
+const LESSON_IDS = [LESSON_A, LESSON_B, LESSON_C];
+
+const lessonContent: Record<string, Json> = {
+  [LESSON_A]: {
+    blocks: [
+      {
+        type: "text",
+        text: "Английский алфавит состоит из 26 букв. У каждой буквы есть заглавная и строчная форма: Aa, Bb, Cc. Пока просто узнаём буквы глазами — слушать и произносить не нужно.",
+      },
+      {
+        type: "list",
+        title: "Алфавит по порядку",
+        items: [
+          "Aa Bb Cc Dd Ee Ff Gg",
+          "Hh Ii Jj Kk Ll Mm Nn",
+          "Oo Pp Qq Rr Ss Tt",
+          "Uu Vv Ww Xx Yy Zz",
+        ],
+      },
+      {
+        type: "text",
+        text: "В заданиях два пункта на каждую букву: выбрать нужную заглавную букву и найти слово, в котором эта буква есть.",
+      },
+    ],
+  },
+  [LESSON_B]: {
+    blocks: [
+      {
+        type: "text",
+        text: "Теперь соберём первые слова из букв урока A. Все слова короткие и понятные: pen, cat, dog, sun, map, book, apple, fish, see, like, red, hat, key, water.",
+      },
+      {
+        type: "list",
+        title: "Слова, которые пригодятся дальше",
+        items: [
+          "pen — ручка",
+          "cat — кот",
+          "dog — собака",
+          "sun — солнце",
+          "book — книга",
+          "apple — яблоко",
+          "fish — рыба",
+          "see — видеть",
+          "like — нравится",
+          "water — вода",
+        ],
+      },
+      {
+        type: "text",
+        text: "Эти слова появятся в примерах в уроке C, поэтому здесь важно просто узнавать их на глаз.",
+      },
+    ],
+  },
+  [LESSON_C]: {
+    blocks: [
+      {
+        type: "text",
+        text: "Present Simple используется для привычных, повторяющихся действий и простых фактов: I see a cat. — Я вижу кота. Это не действие прямо сейчас, а обычное состояние или привычка.",
+      },
+      {
+        type: "table",
+        headers: ["Местоимение", "Форма глагола", "Пример"],
+        rows: [
+          ["I / You / We / They", "see / like", "I see a cat. / We like water."],
+          ["He / She / It", "sees / likes", "He sees a dog. / She likes an apple."],
+        ],
+      },
+      {
+        type: "text",
+        text: "С he, she и it обычный глагол получает -s: see → sees, like → likes. С I, you, we и they буква -s не нужна.",
+      },
+      {
+        type: "list",
+        title: "Правило шаг за шагом",
+        items: [
+          "Найдите подлежащее: I, you, we, they или he, she, it.",
+          "Выберите основу глагола из урока B: see или like.",
+          "Если подлежащее he, she или it — добавьте -s.",
+        ],
+      },
+      { type: "example", text: "I see a cat. / He sees a cat.", translation: "Я вижу кота. / Он видит кота." },
+      { type: "example", text: "We like water. / She likes an apple.", translation: "Мы любим воду. / Ей нравится яблоко." },
+    ],
+  },
+};
+
+// `wrong` words never contain the target letter, so each word question has one
+// unambiguous answer. Keep this list in sync with the SQL migration.
+const alphabet = [
+  { upper: "A", lower: "a", word: "apple", wrong: ["book", "dog"] },
+  { upper: "B", lower: "b", word: "book", wrong: ["cat", "dog"] },
+  { upper: "C", lower: "c", word: "cat", wrong: ["dog", "egg"] },
+  { upper: "D", lower: "d", word: "dog", wrong: ["egg", "fish"] },
+  { upper: "E", lower: "e", word: "egg", wrong: ["fish", "gift"] },
+  { upper: "F", lower: "f", word: "fish", wrong: ["hat", "ice"] },
+  { upper: "G", lower: "g", word: "gift", wrong: ["hat", "ice"] },
+  { upper: "H", lower: "h", word: "hat", wrong: ["ice", "juice"] },
+  { upper: "I", lower: "i", word: "ice", wrong: ["key", "lamp"] },
+  { upper: "J", lower: "j", word: "juice", wrong: ["key", "lamp"] },
+  { upper: "K", lower: "k", word: "key", wrong: ["lamp", "map"] },
+  { upper: "L", lower: "l", word: "lamp", wrong: ["map", "nose"] },
+  { upper: "M", lower: "m", word: "map", wrong: ["nose", "orange"] },
+  { upper: "N", lower: "n", word: "nose", wrong: ["apple", "book"] },
+  { upper: "O", lower: "o", word: "orange", wrong: ["pen", "queen"] },
+  { upper: "P", lower: "p", word: "pen", wrong: ["queen", "red"] },
+  { upper: "Q", lower: "q", word: "queen", wrong: ["red", "sun"] },
+  { upper: "R", lower: "r", word: "red", wrong: ["sun", "table"] },
+  { upper: "S", lower: "s", word: "sun", wrong: ["table", "umbrella"] },
+  { upper: "T", lower: "t", word: "table", wrong: ["umbrella", "van"] },
+  { upper: "U", lower: "u", word: "umbrella", wrong: ["van", "water"] },
+  { upper: "V", lower: "v", word: "van", wrong: ["water", "box"] },
+  { upper: "W", lower: "w", word: "water", wrong: ["cat", "dog"] },
+  { upper: "X", lower: "x", word: "box", wrong: ["yellow", "zoo"] },
+  { upper: "Y", lower: "y", word: "yellow", wrong: ["zoo", "apple"] },
+  { upper: "Z", lower: "z", word: "zoo", wrong: ["apple", "book"] },
+] as const;
+
+function alphabetExercises(): ExerciseSeed[] {
+  const rows: ExerciseSeed[] = [];
+
+  alphabet.forEach((letter, index) => {
+    const wrong1 = alphabet[(index + 1) % alphabet.length];
+    const wrong2 = alphabet[(index + 2) % alphabet.length];
+    const order = index + 1;
+
+    const upperPrompt = `Какая заглавная буква соответствует ${letter.lower}?`;
+    rows.push({
+      id: `ex-zero-a-${String(order * 2 - 1).padStart(2, "0")}`,
+      lessonId: LESSON_A,
+      order: order * 2 - 1,
+      type: ExerciseType.SINGLE_CHOICE,
+      prompt: upperPrompt,
+      points: 1,
+      payload: {
+        type: "SINGLE_CHOICE",
+        prompt: upperPrompt,
+        points: 1,
+        options: [
+          { id: "a", text: letter.upper },
+          { id: "b", text: wrong1.upper },
+          { id: "c", text: wrong2.upper },
+        ],
+        correctOptionId: "a",
+      },
+    });
+
+    const wordPrompt = `В каком слове есть буква ${letter.upper}${letter.lower}?`;
+    rows.push({
+      id: `ex-zero-a-${String(order * 2).padStart(2, "0")}`,
+      lessonId: LESSON_A,
+      order: order * 2,
+      type: ExerciseType.SINGLE_CHOICE,
+      prompt: wordPrompt,
+      points: 1,
+      payload: {
+        type: "SINGLE_CHOICE",
+        prompt: wordPrompt,
+        points: 1,
+        options: [
+          { id: "a", text: letter.word },
+          { id: "b", text: letter.wrong[0] },
+          { id: "c", text: letter.wrong[1] },
+        ],
+        correctOptionId: "a",
+      },
+    });
+  });
+
+  return rows;
+}
+
+const wordExercises: ExerciseSeed[] = [
+  {
+    id: "ex-zero-b-01",
+    lessonId: LESSON_B,
+    order: 1,
+    type: ExerciseType.MATCHING,
+    prompt: "Сопоставьте слово и перевод",
+    points: 2,
+    payload: {
+      type: "MATCHING",
+      prompt: "Сопоставьте слово и перевод",
+      points: 2,
+      pairs: [
+        { left: "pen", right: "ручка" },
+        { left: "cat", right: "кот" },
+        { left: "dog", right: "собака" },
+        { left: "sun", right: "солнце" },
+        { left: "book", right: "книга" },
+        { left: "apple", right: "яблоко" },
+      ],
+    },
+  },
+  {
+    id: "ex-zero-b-02",
+    lessonId: LESSON_B,
+    order: 2,
+    type: ExerciseType.SINGLE_CHOICE,
+    prompt: "Что значит cat?",
+    points: 1,
+    payload: {
+      type: "SINGLE_CHOICE",
+      prompt: "Что значит cat?",
+      points: 1,
+      options: [
+        { id: "a", text: "кот" },
+        { id: "b", text: "книга" },
+        { id: "c", text: "ручка" },
+      ],
+      correctOptionId: "a",
+    },
+  },
+  {
+    id: "ex-zero-b-03",
+    lessonId: LESSON_B,
+    order: 3,
+    type: ExerciseType.SINGLE_CHOICE,
+    prompt: "Что значит sun?",
+    points: 1,
+    payload: {
+      type: "SINGLE_CHOICE",
+      prompt: "Что значит sun?",
+      points: 1,
+      options: [
+        { id: "a", text: "рыба" },
+        { id: "b", text: "солнце" },
+        { id: "c", text: "собака" },
+      ],
+      correctOptionId: "b",
+    },
+  },
+  {
+    id: "ex-zero-b-04",
+    lessonId: LESSON_B,
+    order: 4,
+    type: ExerciseType.SINGLE_CHOICE,
+    prompt: "Какое слово означает книга?",
+    points: 1,
+    payload: {
+      type: "SINGLE_CHOICE",
+      prompt: "Какое слово означает книга?",
+      points: 1,
+      options: [
+        { id: "a", text: "pen" },
+        { id: "b", text: "book" },
+        { id: "c", text: "dog" },
+      ],
+      correctOptionId: "b",
+    },
+  },
+  {
+    id: "ex-zero-b-05",
+    lessonId: LESSON_B,
+    order: 5,
+    type: ExerciseType.FILL_GAP,
+    prompt: "Вставьте пропущенную букву",
+    points: 1,
+    payload: { type: "FILL_GAP", prompt: "Вставьте пропущенную букву", points: 1, text: "p_n", answers: ["pen"] },
+  },
+  {
+    id: "ex-zero-b-06",
+    lessonId: LESSON_B,
+    order: 6,
+    type: ExerciseType.FILL_GAP,
+    prompt: "Вставьте пропущенную букву",
+    points: 1,
+    payload: { type: "FILL_GAP", prompt: "Вставьте пропущенную букву", points: 1, text: "c_t", answers: ["cat"] },
+  },
+  {
+    id: "ex-zero-b-07",
+    lessonId: LESSON_B,
+    order: 7,
+    type: ExerciseType.FILL_GAP,
+    prompt: "Вставьте пропущенную букву",
+    points: 1,
+    payload: { type: "FILL_GAP", prompt: "Вставьте пропущенную букву", points: 1, text: "s_n", answers: ["sun"] },
+  },
+  {
+    id: "ex-zero-b-08",
+    lessonId: LESSON_B,
+    order: 8,
+    type: ExerciseType.ORDERING,
+    prompt: "Составьте фразу",
+    points: 2,
+    payload: {
+      type: "ORDERING",
+      prompt: "Составьте фразу",
+      points: 2,
+      items: ["book", "see", "a", "I"],
+      correctOrder: [3, 1, 2, 0],
+    },
+  },
+  {
+    id: "ex-zero-b-09",
+    lessonId: LESSON_B,
+    order: 9,
+    type: ExerciseType.ORDERING,
+    prompt: "Составьте фразу",
+    points: 2,
+    payload: {
+      type: "ORDERING",
+      prompt: "Составьте фразу",
+      points: 2,
+      items: ["apple", "like", "I", "an"],
+      correctOrder: [2, 1, 3, 0],
+    },
+  },
+  {
+    id: "ex-zero-b-10",
+    lessonId: LESSON_B,
+    order: 10,
+    type: ExerciseType.SINGLE_CHOICE,
+    prompt: "Выберите слово со значением рыба",
+    points: 1,
+    payload: {
+      type: "SINGLE_CHOICE",
+      prompt: "Выберите слово со значением рыба",
+      points: 1,
+      options: [
+        { id: "a", text: "fish" },
+        { id: "b", text: "dog" },
+        { id: "c", text: "pen" },
+      ],
+      correctOptionId: "a",
+    },
+  },
+  {
+    id: "ex-zero-b-11",
+    lessonId: LESSON_B,
+    order: 11,
+    type: ExerciseType.MATCHING,
+    prompt: "Сопоставьте слова",
+    points: 2,
+    payload: {
+      type: "MATCHING",
+      prompt: "Сопоставьте слова",
+      points: 2,
+      pairs: [
+        { left: "see", right: "видеть" },
+        { left: "like", right: "нравится" },
+        { left: "water", right: "вода" },
+        { left: "key", right: "ключ" },
+      ],
+    },
+  },
+  {
+    id: "ex-zero-b-12",
+    lessonId: LESSON_B,
+    order: 12,
+    type: ExerciseType.SINGLE_CHOICE,
+    prompt: "Какое слово начинается с буквы Ss?",
+    points: 1,
+    payload: {
+      type: "SINGLE_CHOICE",
+      prompt: "Какое слово начинается с буквы Ss?",
+      points: 1,
+      options: [
+        { id: "a", text: "cat" },
+        { id: "b", text: "sun" },
+        { id: "c", text: "pen" },
+      ],
+      correctOptionId: "b",
+    },
+  },
+];
+
+const presentSimpleExercises: ExerciseSeed[] = [
+  {
+    id: "ex-zero-c-01",
+    lessonId: LESSON_C,
+    order: 1,
+    type: ExerciseType.SINGLE_CHOICE,
+    prompt: "Выберите правильную форму: I ___ a cat.",
+    points: 1,
+    payload: {
+      type: "SINGLE_CHOICE",
+      prompt: "Выберите правильную форму: I ___ a cat.",
+      points: 1,
+      options: [
+        { id: "a", text: "see" },
+        { id: "b", text: "sees" },
+        { id: "c", text: "seeing" },
+      ],
+      correctOptionId: "a",
+    },
+  },
+  {
+    id: "ex-zero-c-02",
+    lessonId: LESSON_C,
+    order: 2,
+    type: ExerciseType.SINGLE_CHOICE,
+    prompt: "Выберите правильную форму: He ___ a cat.",
+    points: 1,
+    payload: {
+      type: "SINGLE_CHOICE",
+      prompt: "Выберите правильную форму: He ___ a cat.",
+      points: 1,
+      options: [
+        { id: "a", text: "see" },
+        { id: "b", text: "sees" },
+        { id: "c", text: "seeing" },
+      ],
+      correctOptionId: "b",
+    },
+  },
+  {
+    id: "ex-zero-c-03",
+    lessonId: LESSON_C,
+    order: 3,
+    type: ExerciseType.SINGLE_CHOICE,
+    prompt: "Выберите правильную форму: She ___ an apple.",
+    points: 1,
+    payload: {
+      type: "SINGLE_CHOICE",
+      prompt: "Выберите правильную форму: She ___ an apple.",
+      points: 1,
+      options: [
+        { id: "a", text: "like" },
+        { id: "b", text: "likes" },
+        { id: "c", text: "liking" },
+      ],
+      correctOptionId: "b",
+    },
+  },
+  {
+    id: "ex-zero-c-04",
+    lessonId: LESSON_C,
+    order: 4,
+    type: ExerciseType.SINGLE_CHOICE,
+    prompt: "Выберите правильную форму: We ___ water.",
+    points: 1,
+    payload: {
+      type: "SINGLE_CHOICE",
+      prompt: "Выберите правильную форму: We ___ water.",
+      points: 1,
+      options: [
+        { id: "a", text: "like" },
+        { id: "b", text: "likes" },
+        { id: "c", text: "liked" },
+      ],
+      correctOptionId: "a",
+    },
+  },
+  {
+    id: "ex-zero-c-05",
+    lessonId: LESSON_C,
+    order: 5,
+    type: ExerciseType.FILL_GAP,
+    prompt: "Вставьте правильную форму глагола",
+    points: 1,
+    payload: { type: "FILL_GAP", prompt: "Вставьте правильную форму глагола", points: 1, text: "They ___ a dog.", answers: ["see"] },
+  },
+  {
+    id: "ex-zero-c-06",
+    lessonId: LESSON_C,
+    order: 6,
+    type: ExerciseType.FILL_GAP,
+    prompt: "Вставьте правильную форму глагола",
+    points: 1,
+    payload: { type: "FILL_GAP", prompt: "Вставьте правильную форму глагола", points: 1, text: "It ___ a cat.", answers: ["sees"] },
+  },
+  {
+    id: "ex-zero-c-07",
+    lessonId: LESSON_C,
+    order: 7,
+    type: ExerciseType.FILL_GAP,
+    prompt: "Вставьте правильную форму глагола",
+    points: 1,
+    payload: { type: "FILL_GAP", prompt: "Вставьте правильную форму глагола", points: 1, text: "He ___ an apple.", answers: ["likes"] },
+  },
+  {
+    id: "ex-zero-c-08",
+    lessonId: LESSON_C,
+    order: 8,
+    type: ExerciseType.ORDERING,
+    prompt: "Составьте фразу Present Simple",
+    points: 2,
+    payload: {
+      type: "ORDERING",
+      prompt: "Составьте фразу Present Simple",
+      points: 2,
+      items: ["sees", "He", "cat", "a"],
+      correctOrder: [1, 0, 3, 2],
+    },
+  },
+  {
+    id: "ex-zero-c-09",
+    lessonId: LESSON_C,
+    order: 9,
+    type: ExerciseType.ORDERING,
+    prompt: "Составьте фразу Present Simple",
+    points: 2,
+    payload: {
+      type: "ORDERING",
+      prompt: "Составьте фразу Present Simple",
+      points: 2,
+      items: ["like", "We", "water"],
+      correctOrder: [1, 0, 2],
+    },
+  },
+  {
+    id: "ex-zero-c-10",
+    lessonId: LESSON_C,
+    order: 10,
+    type: ExerciseType.MATCHING,
+    prompt: "Сопоставьте фразу и перевод",
+    points: 2,
+    payload: {
+      type: "MATCHING",
+      prompt: "Сопоставьте фразу и перевод",
+      points: 2,
+      pairs: [
+        { left: "I see", right: "Я вижу" },
+        { left: "He sees", right: "Он видит" },
+        { left: "She likes", right: "Ей нравится" },
+        { left: "They like", right: "Они любят" },
+      ],
+    },
+  },
+];
 
 async function main() {
   await prisma.plan.upsert({
@@ -64,78 +599,79 @@ async function main() {
       passwordHash: ownerPasswordHash,
       role: Role.OWNER,
       status: "ACTIVE",
-      profile: { create: { level: CourseLevel.A2, goal: "Запуск продукта", onboardingCompletedAt: new Date() } },
+      profile: { create: { level: CourseLevel.A1, goal: "Запуск продукта", onboardingCompletedAt: new Date() } },
       streak: { create: {} },
     },
   });
 
+  await prisma.speechSubmission.deleteMany({
+    where: { exercise: { lesson: { module: { course: { slug: "english-basics-a1" } } } } },
+  });
+  await prisma.course.deleteMany({ where: { slug: "english-basics-a1" } });
+
   const course = await prisma.course.upsert({
-    where: { slug: "english-basics-a1" },
-    update: {},
-    create: {
-      slug: "english-basics-a1",
-      title: "Английский с нуля: A1",
-      description: "Базовый курс для старта: фразы, грамматика, слушание и речь.",
+    where: { id: "course-zero-a1" },
+    update: {
+      slug: "english-zero-a1",
+      title: "Английский с нуля",
+      description: "Три первых шага: алфавит, простые слова и Present Simple.",
       level: CourseLevel.A1,
       published: true,
-      modules: {
-        create: [
-          {
-            order: 1,
-            title: "Знакомство",
-            lessons: {
-              create: [
-                {
-                  order: 1,
-                  title: "Приветствие и знакомство",
-                  summary: "Учимся здороваться и представляться.",
-                  published: true,
-                  estimatedMinutes: 12,
-                  content: { blocks: [{ type: "text", text: "Hello! My name is..." }] },
-                  exercises: {
-                    create: [
-                      {
-                        order: 1,
-                        type: ExerciseType.SINGLE_CHOICE,
-                        prompt: "Выберите правильный перевод: 'Hello'",
-                        points: 1,
-                        payload: {
-                          type: "SINGLE_CHOICE",
-                          prompt: "Выберите правильный перевод: 'Hello'",
-                          options: [
-                            { id: "a", text: "Пока" },
-                            { id: "b", text: "Привет" },
-                            { id: "c", text: "Спасибо" },
-                          ],
-                          correctOptionId: "b",
-                        },
-                      },
-                      {
-                        order: 2,
-                        type: ExerciseType.SPEAKING_PROMPT,
-                        prompt: "Произнесите: Hello, my name is Anna.",
-                        points: 2,
-                        payload: {
-                          type: "SPEAKING_PROMPT",
-                          prompt: "Произнесите: Hello, my name is Anna.",
-                          targetText: "Hello, my name is Anna.",
-                          rubric: ["pronunciation", "fluency", "accuracy"],
-                          maxDurationSec: 20,
-                        },
-                      },
-                    ],
-                  },
-                },
-              ],
-            },
-          },
-        ],
-      },
     },
-    include: { modules: { include: { lessons: true } } },
+    create: {
+      id: "course-zero-a1",
+      slug: "english-zero-a1",
+      title: "Английский с нуля",
+      description: "Три первых шага: алфавит, простые слова и Present Simple.",
+      level: CourseLevel.A1,
+      published: true,
+    },
   });
 
-  console.log("Seed complete", { ownerEmail, course: course.slug });
+  await prisma.module.upsert({
+    where: { id: "module-zero-1" },
+    update: { courseId: course.id, order: 1, title: "Первый путь", description: "A — алфавит, B — первые слова, C — Present Simple." },
+    create: { id: "module-zero-1", courseId: course.id, order: 1, title: "Первый путь", description: "A — алфавит, B — первые слова, C — Present Simple." },
+  });
+
+  const lessons = [
+    { id: LESSON_A, order: 1, title: "A. Алфавит", summary: "Учим все 26 букв: заглавные, строчные и слова на каждую букву. Без аудио и произношения.", minutes: 15 },
+    { id: LESSON_B, order: 2, title: "B. Первые слова", summary: "Простые слова на уже выученные буквы: pen, cat, dog, sun, book и другие.", minutes: 15 },
+    { id: LESSON_C, order: 3, title: "C. Present Simple", summary: "Полное объяснение Present Simple и простые примеры на словах из урока B.", minutes: 20 },
+  ];
+
+  for (const lesson of lessons) {
+    await prisma.lesson.upsert({
+      where: { id: lesson.id },
+      update: {
+        moduleId: "module-zero-1",
+        order: lesson.order,
+        title: lesson.title,
+        summary: lesson.summary,
+        content: lessonContent[lesson.id],
+        estimatedMinutes: lesson.minutes,
+        published: true,
+      },
+      create: {
+        id: lesson.id,
+        moduleId: "module-zero-1",
+        order: lesson.order,
+        title: lesson.title,
+        summary: lesson.summary,
+        content: lessonContent[lesson.id],
+        estimatedMinutes: lesson.minutes,
+        published: true,
+      },
+    });
+  }
+
+  await prisma.speechSubmission.deleteMany({ where: { exercise: { lessonId: { in: LESSON_IDS } } } });
+  await prisma.exercise.deleteMany({ where: { lessonId: { in: LESSON_IDS } } });
+  await prisma.exercise.createMany({
+    data: [...alphabetExercises(), ...wordExercises, ...presentSimpleExercises],
+  });
+
+  console.log("Seed complete", { ownerEmail, course: course.slug, lessons: lessons.length });
 }
 
 main()
