@@ -5,8 +5,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
-from app.schemas import ProductOut
-from app.services import catalog
+from app.schemas import ProductOut, PromotionOut
+from app.services import catalog, promotions
 
 router = APIRouter(tags=["public"])
 
@@ -20,6 +20,11 @@ async def live() -> dict[str, str]:
 async def ready(session: AsyncSession = Depends(get_session)) -> dict[str, str]:
     await session.execute(text("SELECT 1"))
     return {"status": "ready"}
+
+
+@router.get("/promotions", response_model=list[PromotionOut])
+async def promotion_list(session: AsyncSession = Depends(get_session)) -> list[PromotionOut]:
+    return await promotions.list_active(session)
 
 
 @router.get("/catalog", response_model=list[ProductOut])

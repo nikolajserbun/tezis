@@ -14,6 +14,7 @@ export type SectionId =
   | 'expenses'
   | 'economics'
   | 'coupons'
+  | 'promotions'
   | 'audit'
 
 export interface Config {

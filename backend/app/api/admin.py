@@ -48,6 +48,9 @@ from app.schemas import (
     ProductCreateIn,
     ProductOut,
     ProductUpdateIn,
+    PromotionCreateIn,
+    PromotionOut,
+    PromotionUpdateIn,
     SettingOut,
     SettingsUpdateIn,
     SubscriptionOut,
@@ -68,6 +71,7 @@ from app.services import (
     notifications,
     orders,
     payments,
+    promotions,
     referrals,
     subscriptions,
     support,
@@ -408,6 +412,81 @@ async def deactivate_coupon(
         action="coupon.deactivate",
         entity_type="coupon",
         entity_id=str(coupon_id),
+        ip=client_ip(request),
+    )
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Promotions
+# ---------------------------------------------------------------------------
+
+
+@router.get("/promotions", response_model=list[PromotionOut])
+async def list_promotions(
+    _: User = Depends(require_staff()),
+    session: AsyncSession = Depends(get_session),
+) -> list[PromotionOut]:
+    return await promotions.list_all(session)
+
+
+@router.post("/promotions", response_model=PromotionOut)
+async def create_promotion(
+    payload: PromotionCreateIn,
+    request: Request,
+    actor: User = Depends(require_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> PromotionOut:
+    result = await promotions.create_promotion(session, payload, actor)
+    await audit.log_action(
+        session,
+        actor=actor,
+        action="promotion.create",
+        entity_type="promotion",
+        entity_id=str(result.id),
+        payload={"title": result.title},
+        ip=client_ip(request),
+    )
+    return result
+
+
+@router.patch("/promotions/{promotion_id}", response_model=PromotionOut)
+async def update_promotion(
+    promotion_id: UUID,
+    payload: PromotionUpdateIn,
+    request: Request,
+    actor: User = Depends(require_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> PromotionOut:
+    promotion = await promotions.get_promotion(session, promotion_id)
+    result = await promotions.update_promotion(session, promotion, payload)
+    await audit.log_action(
+        session,
+        actor=actor,
+        action="promotion.update",
+        entity_type="promotion",
+        entity_id=str(promotion_id),
+        payload=payload.model_dump(exclude_unset=True),
+        ip=client_ip(request),
+    )
+    return result
+
+
+@router.delete("/promotions/{promotion_id}")
+async def deactivate_promotion(
+    promotion_id: UUID,
+    request: Request,
+    actor: User = Depends(require_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, bool]:
+    promotion = await promotions.get_promotion(session, promotion_id)
+    await promotions.deactivate_promotion(session, promotion)
+    await audit.log_action(
+        session,
+        actor=actor,
+        action="promotion.deactivate",
+        entity_type="promotion",
+        entity_id=str(promotion_id),
         ip=client_ip(request),
     )
     return {"ok": True}

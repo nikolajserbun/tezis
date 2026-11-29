@@ -262,6 +262,34 @@ class CouponRedemption(Base):
     )
 
 
+class Promotion(Base, TimestampMixin):
+    __tablename__ = "promotions"
+    __table_args__ = (Index("ix_promotions_active_order", "is_active", "sort_order"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    title: Mapped[str] = mapped_column(String(length=120), nullable=False)
+    badge: Mapped[str] = mapped_column(
+        String(length=40), default="", nullable=False, server_default=text("''")
+    )
+    description: Mapped[str] = mapped_column(
+        Text, default="", nullable=False, server_default=text("''")
+    )
+    cta_label: Mapped[str] = mapped_column(
+        String(length=60), default="", nullable=False, server_default=text("''")
+    )
+    cta_url: Mapped[str | None] = mapped_column(String(length=500), nullable=True)
+    coupon_code: Mapped[str | None] = mapped_column(String(length=32), nullable=True)
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    sort_order: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False, server_default=text("0")
+    )
+    created_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
 class Cart(Base, TimestampMixin):
     __tablename__ = "carts"
 

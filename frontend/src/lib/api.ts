@@ -383,6 +383,21 @@ export interface CouponRedeemResult {
   neurons_left: number
 }
 
+export interface Promotion {
+  id: string
+  title: string
+  badge: string
+  description: string
+  cta_label: string
+  cta_url: string | null
+  coupon_code: string | null
+  starts_at: string | null
+  ends_at: string | null
+  is_active: boolean
+  sort_order: number
+  created_at: string
+}
+
 export interface PlanEconomics {
   plan: string
   revenue_minor: number

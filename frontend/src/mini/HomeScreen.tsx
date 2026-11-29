@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { Badge, EmptyState, ErrorState, PageHeader, Spinner } from '../components/ui'
 import { date, neurons } from '../lib/format'
-import type { Subscription } from '../lib/api'
+import type { CouponRedeemResult, Promotion, Subscription } from '../lib/api'
 import { useMini, useMiniApi } from './context'
 import { BlockTitle } from './parts'
 
@@ -40,10 +41,67 @@ function QuickAction({
   )
 }
 
+function MiniPromotion({ promotion }: { promotion: Promotion }) {
+  const { go, run, refreshMe, notify, haptic } = useMini()
+  const [activating, setActivating] = useState(false)
+
+  async function activate(): Promise<void> {
+    if (!promotion.coupon_code) return
+    setActivating(true)
+    const result = await run<CouponRedeemResult>('/api/v1/me/coupons/redeem', {
+      method: 'POST',
+      body: { code: promotion.coupon_code },
+    })
+    setActivating(false)
+    if (!result) return
+    refreshMe()
+    haptic()
+    notify(
+      result.bonus_neurons > 0
+        ? `Акция активирована: +${result.bonus_neurons} Neurons`
+        : 'Промокод активирован',
+    )
+  }
+
+  const label = promotion.cta_label || 'Подробнее'
+  const external = promotion.cta_url?.startsWith('https://') ? promotion.cta_url : null
+
+  return (
+    <article className="card border-l-2 border-l-gold-400 p-4">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        {promotion.badge && (
+          <span className="font-display text-xs font-semibold text-gold-600">{promotion.badge}</span>
+        )}
+        <h3 className="font-display text-base font-semibold text-ink-900">{promotion.title}</h3>
+      </div>
+      {promotion.description && <p className="hint mt-2">{promotion.description}</p>}
+      {promotion.coupon_code ? (
+        <button
+          type="button"
+          className="btn-ghost btn-sm mt-3"
+          disabled={activating}
+          onClick={() => void activate()}
+        >
+          {activating ? 'Активируем…' : label}
+        </button>
+      ) : external ? (
+        <a className="btn-ghost btn-sm mt-3" href={external} target="_blank" rel="noreferrer">
+          {label}
+        </a>
+      ) : promotion.cta_url ? (
+        <button type="button" className="btn-ghost btn-sm mt-3" onClick={() => go('shop')}>
+          {label}
+        </button>
+      ) : null}
+    </article>
+  )
+}
+
 export function HomeScreen() {
   const { me, go, ordersVersion } = useMini()
   const { usage, user } = me
   const subscription = useMiniApi<Subscription | null>('/api/v1/me/subscription', [ordersVersion])
+  const promotions = useMiniApi<Promotion[]>('/api/v1/promotions')
 
   const limit = usage.neurons_limit
   const used = usage.neurons_used
@@ -91,6 +149,17 @@ export function HomeScreen() {
           )}
         </p>
       </section>
+
+      {promotions.data && promotions.data.length > 0 && (
+        <section>
+          <BlockTitle>Акции</BlockTitle>
+          <div className="space-y-3">
+            {promotions.data.map((promotion) => (
+              <MiniPromotion key={promotion.id} promotion={promotion} />
+            ))}
+          </div>
+        </section>
+      )}
 
       <section>
         <BlockTitle>Быстрый старт</BlockTitle>

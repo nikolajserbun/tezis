@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 from typing import Any
+from urllib.parse import urlparse
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -401,6 +402,28 @@ def _safe_file_key(value: str | None) -> str | None:
     return value
 
 
+def _normalize_coupon_code(value: str | None) -> str | None:
+    if value is None:
+        return None
+    normalized = "".join(value.split()).upper()
+    return normalized or None
+
+
+def _safe_promo_url(value: str | None) -> str | None:
+    """Allow internal paths and HTTPS links; reject anything executable."""
+    if value is None:
+        return None
+    value = value.strip()
+    if not value:
+        return None
+    if value.startswith("/") and not value.startswith("//"):
+        return value
+    parsed = urlparse(value)
+    if parsed.scheme == "https" and parsed.netloc:
+        return value
+    raise ValueError("Ссылка должна быть внутренним путём или HTTPS-адресом")
+
+
 class ProductCreateIn(BaseModel):
     slug: str = Field(min_length=2, max_length=80)
     title: str = Field(min_length=2, max_length=160)
@@ -578,6 +601,80 @@ class CouponRedeemOut(BaseModel):
     trial_days: int
     plan_title: str | None = None
     neurons_left: float
+
+
+# ---------------------------------------------------------------------------
+# Promotions
+# ---------------------------------------------------------------------------
+
+
+class PromotionOut(ORMModel):
+    id: UUID
+    title: str
+    badge: str
+    description: str
+    cta_label: str
+    cta_url: str | None = None
+    coupon_code: str | None = None
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+    is_active: bool
+    sort_order: int
+    created_at: datetime
+
+
+class PromotionCreateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=2, max_length=120)
+    badge: str = Field(default="", max_length=40)
+    description: str = Field(default="", max_length=500)
+    cta_label: str = Field(default="", max_length=60)
+    cta_url: str | None = None
+    coupon_code: str | None = Field(
+        default=None, max_length=32, pattern=r"^[A-Za-z0-9_-]*$"
+    )
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+    is_active: bool = True
+    sort_order: int = Field(default=0, ge=-100, le=100_000)
+
+    @field_validator("coupon_code", mode="before")
+    @classmethod
+    def normalize_coupon_code(cls, value: str | None) -> str | None:
+        return _normalize_coupon_code(value)
+
+    @field_validator("cta_url")
+    @classmethod
+    def validate_cta_url(cls, value: str | None) -> str | None:
+        return _safe_promo_url(value)
+
+
+class PromotionUpdateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(default=None, min_length=2, max_length=120)
+    badge: str | None = Field(default=None, max_length=40)
+    description: str | None = Field(default=None, max_length=500)
+    cta_label: str | None = Field(default=None, max_length=60)
+    cta_url: str | None = None
+    coupon_code: str | None = Field(
+        default=None, max_length=32, pattern=r"^[A-Za-z0-9_-]*$"
+    )
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+    is_active: bool | None = None
+    sort_order: int | None = Field(default=None, ge=-100, le=100_000)
+
+    @field_validator("coupon_code", mode="before")
+    @classmethod
+    def normalize_coupon_code(cls, value: str | None) -> str | None:
+        return _normalize_coupon_code(value)
+
+    @field_validator("cta_url")
+    @classmethod
+    def validate_cta_url(cls, value: str | None) -> str | None:
+        return _safe_promo_url(value)
 
 
 # ---------------------------------------------------------------------------

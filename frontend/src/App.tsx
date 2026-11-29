@@ -1,6 +1,77 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import AdminApp from './admin/AdminApp'
 import MiniApp from './mini/MiniApp'
+import { useApi, type Promotion } from './lib/api'
+
+function PromotionCta({
+  promotion,
+  className,
+}: {
+  promotion: Promotion
+  className: string
+}) {
+  const label = promotion.cta_label || 'Подробнее'
+  if (promotion.cta_url?.startsWith('/')) {
+    return <Link className={className} to={promotion.cta_url}>{label}</Link>
+  }
+  if (promotion.cta_url) {
+    return (
+      <a className={className} href={promotion.cta_url} target="_blank" rel="noreferrer">
+        {label}
+      </a>
+    )
+  }
+  if (promotion.coupon_code) {
+    return <Link className={className} to="/app">{label}</Link>
+  }
+  return null
+}
+
+function PromotionsStrip() {
+  const { data } = useApi<Promotion[]>('/api/v1/promotions')
+  if (!data?.length) return null
+
+  return (
+    <section className="border-y border-ink-100 bg-white/50">
+      <div className="mx-auto grid max-w-6xl gap-8 px-5 py-10 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-12">
+        <div>
+          <p className="label text-gold-600">Сейчас</p>
+          <h2 className="mt-2 font-display text-3xl font-semibold leading-tight text-ink-900">
+            Акции
+          </h2>
+          <p className="hint mt-3 max-w-xs">
+            Короткие предложения, которые можно забрать прямо в студии.
+          </p>
+        </div>
+        <div className="divide-y divide-ink-100 lg:border-l lg:border-ink-100 lg:pl-10">
+          {data.map((promotion) => (
+            <article key={promotion.id} className="py-5 first:pt-0 lg:py-4 lg:first:pt-0">
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                {promotion.badge && (
+                  <span className="font-display text-sm font-semibold text-gold-600">
+                    {promotion.badge}
+                  </span>
+                )}
+                <h3 className="font-display text-xl font-semibold text-ink-900">
+                  {promotion.title}
+                </h3>
+              </div>
+              {promotion.description && (
+                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-600">
+                  {promotion.description}
+                </p>
+              )}
+              <PromotionCta
+                promotion={promotion}
+                className="mt-3 inline-block text-sm font-medium text-gold-700 underline decoration-gold-300 underline-offset-4 hover:text-gold-800"
+              />
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
 
 function Landing() {
   const telegram = import.meta.env.VITE_BOT_USERNAME
@@ -14,7 +85,7 @@ function Landing() {
         </nav>
       </header>
 
-      <section className="mx-auto max-w-6xl px-5 pb-16 pt-12 sm:pt-20">
+      <section className="mx-auto max-w-6xl px-5 pb-10 pt-12 sm:pt-20">
         <p className="mb-4 text-xs font-semibold uppercase tracking-[0.2em] text-gold-600">
           AI-контент-студия для экспертов
         </p>
@@ -34,8 +105,12 @@ function Landing() {
           )}
           <Link className="btn-ghost" to="/admin">Панель управления</Link>
         </div>
+      </section>
 
-        <div className="mt-14 grid gap-4 sm:grid-cols-3">
+      <PromotionsStrip />
+
+      <section className="mx-auto max-w-6xl px-5 py-14">
+        <div className="grid gap-4 sm:grid-cols-3">
           {[
             ['01', 'Профиль бренда', 'Ниша, аудитория, тон и табу — один раз, и генерации учитывают контекст.'],
             ['02', 'Генерации', 'Посты, планы, сценарии и работа с возражениями в лимитах вашего тарифа.'],

@@ -227,12 +227,20 @@ async def security_error_handler(request: Request, exc: SecurityError) -> JSONRe
 async def validation_error_handler(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
+    details = []
+    for error in exc.errors():
+        item = dict(error)
+        context = item.get("ctx")
+        if isinstance(context, dict):
+            # Pydantic puts raw exceptions in ctx; they are not JSON-serializable.
+            item["ctx"] = {key: str(value) for key, value in context.items()}
+        details.append(item)
     return JSONResponse(
         status_code=422,
         content={
             "error": "validation_error",
             "message": "Проверьте правильность заполнения полей",
-            "details": exc.errors(),
+            "details": details,
         },
     )
 
