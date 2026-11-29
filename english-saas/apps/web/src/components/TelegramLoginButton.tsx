@@ -1,3 +1,5 @@
+import { TelegramLoginWidget } from "./TelegramLoginWidget";
+
 export function TelegramLoginButton({
   next = "/app",
   label = "Войти через Telegram",
@@ -13,16 +15,5 @@ export function TelegramLoginButton({
   const base = process.env.WEB_URL?.replace(/\/$/, "") ?? "";
   const authUrl = `${base}/api/telegram/widget?next=${encodeURIComponent(next)}`;
 
-  return (
-    <div className="telegram-login-wrap">
-      <span className="play-art-label">{label}</span>
-      <script
-        async
-        src="https://telegram.org/js/telegram-widget.js?22"
-        data-telegram-login={bot}
-        data-size="large"
-        data-auth-url={authUrl}
-      />
-    </div>
-  );
+  return <TelegramLoginWidget bot={bot} authUrl={authUrl} label={label} />;
 }
