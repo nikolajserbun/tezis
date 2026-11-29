@@ -470,6 +470,10 @@
 .app-play-hello span { font-size: 13px; font-weight: 800; color: #8077a1; }
 .app-play-hello h2 { margin-top: 4px; font-size: 28px; font-weight: 900; letter-spacing: -.035em; }
 .app-play-hello-mascot { width: 80px; height: 80px; animation: conceptBounce 3s ease-in-out infinite; }
+.app-play-auto { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 320px; text-align: center; }
+.app-play-auto-mascot { width: 88px; height: 88px; animation: conceptBounce 2.4s ease-in-out infinite; }
+.app-play-auto h2 { margin: 14px 0 4px; font-size: 24px; font-weight: 900; }
+.app-play-auto p { color: #8c82ab; font-size: 13px; font-weight: 700; }
 .app-play-goal { margin-top: 22px; display: flex; align-items: center; gap: 12px; padding: 16px; border-radius: 20px; background: #fff4d4; border: 2px solid #ffe6a3; }
 .app-play-goal-icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; background: #fff; font-size: 20px; }
 .app-play-goal strong { display: block; font-size: 14px; font-weight: 900; }

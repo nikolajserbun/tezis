@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifyTelegramInitData } from "@english-saas/integrations";
-import { prisma } from "@/lib/db";
+import { ensureTelegramUser } from "@/lib/db";
 import { createSessionForUser } from "@/lib/auth";
-import { upsertTelegramAccount } from "@/lib/telegram-link";
 
 export async function POST(request: Request) {
   try {
@@ -12,28 +11,9 @@ export async function POST(request: Request) {
     if (!token) return NextResponse.json({ error: "TELEGRAM_BOT_TOKEN not configured" }, { status: 503 });
     const verified = verifyTelegramInitData(initData, token);
 
-    let telegramAccount = await prisma.telegramAccount.findUnique({ where: { telegramId: BigInt(verified.user.id) } });
-    let user;
-    if (telegramAccount) {
-      const tgName = [verified.user.first_name, verified.user.last_name].filter(Boolean).join(" ") || undefined;
-      user = await prisma.user.update({
-        where: { id: telegramAccount.userId },
-        data: tgName ? { name: tgName } : {},
-        include: { profile: true },
-      });
-      await upsertTelegramAccount(user.id, verified.user);
-    } else {
-      user = await prisma.user.create({
-        data: {
-          name: [verified.user.first_name, verified.user.last_name].filter(Boolean).join(" ") || `tg_${verified.user.id}`,
-          role: "STUDENT",
-          status: "ACTIVE",
-          profile: { create: {} },
-          streak: { create: {} },
-        },
-        include: { profile: true },
-      });
-      await upsertTelegramAccount(user.id, verified.user);
+    const user = await ensureTelegramUser(verified.user);
+    if (!user || user.status !== "ACTIVE") {
+      return NextResponse.json({ error: "Аккаунт деактивирован" }, { status: 403 });
     }
 
     const session = await createSessionForUser(user.id);

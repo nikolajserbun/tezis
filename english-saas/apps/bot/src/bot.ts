@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { Bot, InlineKeyboard } from "grammy";
-import { prisma } from "@english-saas/db";
+import { ensureTelegramUser, prisma } from "@english-saas/db";
 
 function hashToken(value: string) {
   return crypto.createHash("sha256").update(value).digest("hex");
@@ -59,16 +59,28 @@ export function createBot(): Bot {
       }
     }
 
-    const kb = new InlineKeyboard().webApp("Открыть Mini App", `${webUrl}/miniapp`).url("Открыть сайт", webUrl);
+    if (!ctx.from) return await ctx.reply("Не удалось определить Telegram пользователя.");
+
+    try {
+      const account = await ensureTelegramUser(ctx.from);
+      if (!account || account.status !== "ACTIVE") {
+        return await ctx.reply("Аккаунт деактивирован. Напишите в поддержку.");
+      }
+    } catch (e) {
+      console.error("failed to create Telegram account", e);
+      return await ctx.reply("Не удалось создать аккаунт. Попробуйте /start ещё раз.");
+    }
+
+    const kb = new InlineKeyboard().webApp("Открыть Реплику", `${webUrl}/miniapp`).url("Открыть сайт", webUrl);
     await ctx.reply(
-      "Добро пожаловать в English SaaS! Я помогу с напоминаниями, прогрессом и быстрыми заданиями. Откройте Mini App для полноценного обучения.",
+      "Добро пожаловать в Реплику! Аккаунт уже создан — просто откройте Mini App и продолжайте обучение.",
       { reply_markup: kb },
     );
   });
 
   bot.command("lesson", async (ctx) => {
     const linked = ctx.from ? await findLinkedUser(ctx.from.id) : null;
-    if (!linked) return await ctx.reply(`Привяжите аккаунт на сайте: ${webUrl}/app/profile`);
+    if (!linked) return await ctx.reply("Нажмите /start, чтобы создать аккаунт и открыть Реплику.");
     const progress = await prisma.lessonProgress.findMany({ where: { userId: linked.userId, status: "COMPLETED" }, select: { lessonId: true } });
     const lesson = await prisma.lesson.findFirst({
       where: { published: true, id: { notIn: progress.map((p) => p.lessonId) } },
@@ -81,7 +93,7 @@ export function createBot(): Bot {
 
   bot.command("progress", async (ctx) => {
     const linked = ctx.from ? await findLinkedUser(ctx.from.id) : null;
-    if (!linked) return await ctx.reply(`Привяжите аккаунт на сайте: ${webUrl}/app/profile`);
+    if (!linked) return await ctx.reply("Нажмите /start, чтобы создать аккаунт и открыть Реплику.");
     const [completed, streak] = await Promise.all([
       prisma.lessonProgress.count({ where: { userId: linked.userId, status: "COMPLETED" } }),
       prisma.streak.findUnique({ where: { userId: linked.userId } }),
@@ -91,7 +103,7 @@ export function createBot(): Bot {
 
   bot.command("subscribe", async (ctx) => {
     const linked = ctx.from ? await findLinkedUser(ctx.from.id) : null;
-    if (!linked) return await ctx.reply(`Привяжите аккаунт на сайте: ${webUrl}/app/profile`);
+    if (!linked) return await ctx.reply("Нажмите /start, чтобы создать аккаунт и открыть Реплику.");
     const kb = new InlineKeyboard()
       .text("START", "buy:START").text("PRO", "buy:PRO").row()
       .url("Оплатить на сайте", `${webUrl}/app/billing`);
@@ -101,7 +113,7 @@ export function createBot(): Bot {
   bot.callbackQuery(/^buy:(START|PRO)$/, async (ctx) => {
     const planCode = ctx.match?.[1] as "START" | "PRO";
     const linked = ctx.from ? await findLinkedUser(ctx.from.id) : null;
-    if (!linked) { await ctx.answerCallbackQuery({ text: "Сначала привяжите аккаунт" }); return; }
+    if (!linked) { await ctx.answerCallbackQuery({ text: "Сначала нажмите /start" }); return; }
     const plan = await prisma.plan.findUnique({ where: { code: planCode } });
     if (!plan) { await ctx.answerCallbackQuery({ text: "Тариф не найден" }); return; }
     const stars = STAR_PRICES[planCode] ?? 100;
@@ -118,7 +130,7 @@ export function createBot(): Bot {
       },
     });
     await ctx.answerCallbackQuery();
-    await ctx.api.sendInvoice(ctx.from.id, `Подписка ${plan.name}`, `Доступ к тарифу ${plan.name} в English SaaS`, payload, "XTR", [{ label: plan.name, amount: stars }], {
+    await ctx.api.sendInvoice(ctx.from.id, `Подписка ${plan.name}`, `Доступ к тарифу ${plan.name} в Реплика`, payload, "XTR", [{ label: plan.name, amount: stars }], {
       provider_token: "",
     });
     await prisma.payment.update({ where: { id: payment.id }, data: { externalId: payload } }).catch(() => {});

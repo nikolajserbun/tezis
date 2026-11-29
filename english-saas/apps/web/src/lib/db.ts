@@ -1,2 +1,2 @@
-export { prisma } from "@english-saas/db";
+export { prisma, ensureTelegramUser } from "@english-saas/db";
 export * from "@prisma/client";

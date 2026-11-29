@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Mascot } from "@/components/Mascot";
 import { TelegramLoginWidget } from "@/components/TelegramLoginWidget";
 import type { CompletedCourse } from "./page";
@@ -8,6 +9,7 @@ import type { CompletedCourse } from "./page";
 type MiniUser = { id: string; name: string | null; email: string | null; role: string };
 type Tab = "login" | "lesson" | "progress" | "completed";
 type TelegramState = "checking" | "available" | "unavailable";
+type AutoAuthState = "checking" | "loading" | "idle" | "error";
 
 type Props = {
   initialUser: MiniUser | null;
@@ -26,25 +28,78 @@ export function MiniAppClient({
   botUsername,
   telegramAuthUrl,
 }: Props) {
+  const router = useRouter();
   const [user, setUser] = useState<MiniUser | null>(initialUser);
   const [tab, setTab] = useState<Tab>(initialUser ? "lesson" : "login");
   const [telegram, setTelegram] = useState<TelegramState>("checking");
+  const [autoAuth, setAutoAuth] = useState<AutoAuthState>(initialUser ? "idle" : "checking");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const autoAuthStarted = useRef(false);
 
   const completedCount = completedTree.reduce(
     (sum, course) => sum + course.modules.reduce((total, module) => total + module.lessons.length, 0),
     0,
   );
 
+  const authenticateWithInitData = useCallback(async (initData: string) => {
+    setBusy(true);
+    setError("");
+    setAutoAuth("loading");
+    try {
+      const res = await fetch("/api/telegram/init-data", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ initData }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Не удалось войти через Telegram");
+      setUser({
+        id: String(data.user?.id ?? ""),
+        name: data.user?.name ?? null,
+        email: null,
+        role: data.user?.role ?? "STUDENT",
+      });
+      setTab("lesson");
+      setAutoAuth("idle");
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не удалось войти через Telegram");
+      setAutoAuth("error");
+    } finally {
+      setBusy(false);
+    }
+  }, [router]);
+
   useEffect(() => {
     const tg = (window as any).Telegram?.WebApp;
     tg?.ready?.();
     tg?.expand?.();
-    setTelegram(tg?.initData ? "available" : "unavailable");
-  }, []);
+    const initData = tg?.initData;
+
+    if (initData) {
+      setTelegram("available");
+      if (initialUser) {
+        setAutoAuth("idle");
+      } else if (!autoAuthStarted.current) {
+        autoAuthStarted.current = true;
+        void authenticateWithInitData(initData);
+      }
+    } else {
+      setTelegram("unavailable");
+      setAutoAuth("idle");
+    }
+  }, [initialUser, authenticateWithInitData]);
+
+  useEffect(() => {
+    if (initialUser) {
+      setUser(initialUser);
+      setTab("lesson");
+      setAutoAuth("idle");
+    }
+  }, [initialUser]);
 
   const finishLogin = (next: any) => {
     setUser({
@@ -63,22 +118,7 @@ export function MiniAppClient({
       setError("Откройте Mini App из Telegram, чтобы войти через аккаунт бота.");
       return;
     }
-    setBusy(true);
-    setError("");
-    try {
-      const res = await fetch("/api/telegram/init-data", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ initData }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Не удалось войти через Telegram");
-      finishLogin(data.user);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось войти через Telegram");
-    } finally {
-      setBusy(false);
-    }
+    await authenticateWithInitData(initData);
   };
 
   const loginWithPassword = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -94,6 +134,7 @@ export function MiniAppClient({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Не удалось войти");
       finishLogin(data.user);
+      router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не удалось войти");
     } finally {
@@ -114,17 +155,25 @@ export function MiniAppClient({
         </div>
       </header>
 
-      {tab === "login" && (
+      {tab === "login" && (autoAuth === "checking" || autoAuth === "loading") && (
+        <section className="app-play-screen app-play-auto">
+          <Mascot mood="cheer" className="app-play-auto-mascot" />
+          <h2>{autoAuth === "checking" ? "Проверяем Telegram..." : "Создаём аккаунт..."}</h2>
+          <p>Входим через бота — это займёт пару секунд.</p>
+        </section>
+      )}
+
+      {tab === "login" && autoAuth !== "checking" && autoAuth !== "loading" && (
         <section className="app-play-screen">
           <div className="app-play-hello">
-            <div><span>Сначала вход</span><h2>Войдите в аккаунт</h2></div>
+            <div><span>{autoAuth === "error" ? "Не вышло автоматически" : "Сначала вход"}</span><h2>Войдите в аккаунт</h2></div>
             <Mascot mood="cheer" className="app-play-hello-mascot" />
           </div>
           <p className="app-play-hint app-play-hint--left">После входа сразу откроется урок.</p>
 
           {telegram === "available" ? (
             <button type="button" onClick={loginWithTelegram} className="app-play-primary" disabled={busy}>
-              {busy ? "Входим..." : "Войти или зарегистрироваться через Telegram"}
+              {busy ? "Входим..." : autoAuth === "error" ? "Повторить вход через Telegram" : "Войти через Telegram"}
             </button>
           ) : telegram === "unavailable" && botUsername ? (
             <TelegramLoginWidget
