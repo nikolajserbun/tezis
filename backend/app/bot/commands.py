@@ -13,4 +13,5 @@ COMMANDS = [
     BotCommand(command="referral", description="Реферальная программа"),
     BotCommand(command="support", description="Поддержка"),
     BotCommand(command="help", description="Справка"),
+    BotCommand(command="login", description="Ссылка для входа в админку"),
 ]

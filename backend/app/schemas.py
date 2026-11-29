@@ -748,6 +748,12 @@ class AttributionClaimIn(BaseModel):
     visitor_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
 
 
+class LoginLinkIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=20, max_length=2048)
+
+
 class SessionOut(ORMModel):
     id: UUID
     user_tg_id: int

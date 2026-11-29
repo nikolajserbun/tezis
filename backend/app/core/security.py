@@ -88,6 +88,17 @@ def decode_access_token(token: str) -> dict[str, Any]:
     return payload
 
 
+def decode_login_token(token: str) -> dict[str, Any]:
+    """Verify a short-lived one-time link sent by the bot to the owner."""
+    try:
+        payload = jwt.decode(token, settings.jwt_secret, algorithms=["HS256"])
+    except jwt.PyJWTError as exc:
+        raise SecurityError("Ссылка для входа недействительна или устарела") from exc
+    if payload.get("type") != "login_link":
+        raise SecurityError("Неверный тип ссылки для входа")
+    return payload
+
+
 # ---------------------------------------------------------------------------
 # Refresh sessions (opaque, rotating tokens; only the hash is stored)
 # ---------------------------------------------------------------------------

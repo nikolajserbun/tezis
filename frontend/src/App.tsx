@@ -4,6 +4,7 @@ import AdminApp from './admin/AdminApp'
 import MiniApp from './mini/MiniApp'
 import Article from './landing/Article'
 import Promo from './landing/Promo'
+import LoginLink from './landing/LoginLink'
 import { useApi, type Promotion } from './lib/api'
 import { trackVisit } from './lib/growth'
 import { useSeo } from './lib/seo'
@@ -172,6 +173,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Landing />} />
       <Route path="/promo" element={<Promo />} />
+      <Route path="/login" element={<LoginLink />} />
       <Route path="/content-plan-expert" element={<Article slug="/content-plan-expert" />} />
       <Route path="/reels-scripts" element={<Article slug="/reels-scripts" />} />
       <Route path="/ai-content-studio" element={<Article slug="/ai-content-studio" />} />

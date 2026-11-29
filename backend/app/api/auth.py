@@ -18,11 +18,19 @@ from app.core.errors import Forbidden, ServiceUnavailable, Unauthorized
 from app.core.security import (
     SecurityError,
     create_access_token,
+    decode_login_token,
     verify_init_data,
     verify_telegram_login,
 )
 from app.models import User, UserRole
-from app.schemas import DevLoginIn, InitDataIn, TelegramLoginIn, TokenOut, UserOut
+from app.schemas import (
+    DevLoginIn,
+    InitDataIn,
+    LoginLinkIn,
+    TelegramLoginIn,
+    TokenOut,
+    UserOut,
+)
 from app.services import referrals, sessions, users
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -168,6 +176,31 @@ async def dev_login(
         )
     user.role = UserRole.OWNER.value
     await session.commit()
+    return await _start_session(response, session, user)
+
+
+@router.post(
+    "/login-link",
+    response_model=TokenOut,
+    dependencies=[Depends(rate_limit("auth-login-link", 20, 60))],
+)
+async def login_with_link(
+    payload: LoginLinkIn,
+    response: Response,
+    session: AsyncSession = Depends(get_session),
+) -> TokenOut:
+    """Exchange the short-lived link sent by the bot for a normal session."""
+    try:
+        data = decode_login_token(payload.token)
+    except SecurityError as exc:
+        raise Unauthorized(str(exc)) from exc
+    if int(data.get("tg_id", 0)) != settings.owner_tg_id:
+        raise Forbidden("Ссылка предназначена только для владельца")
+
+    user = await users.get_user_by_tg(session, settings.owner_tg_id)
+    if user is None:
+        raise Unauthorized("Владелец не найден. Напишите боту /start")
+    user = await _ensure_owner(session, user)
     return await _start_session(response, session, user)
 
 
