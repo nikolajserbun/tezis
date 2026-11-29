@@ -8,7 +8,7 @@ export function Mascot({ mood = "happy", className = "" }: { mood?: "happy" | "c
         : "M82 134 Q100 148 118 134";
 
   return (
-    <svg className={`mascot mascot--${mood} ${className}`} viewBox="0 0 200 200" role="img" aria-label="Маскот Фразы">
+    <svg className={`mascot mascot--${mood} ${className}`} viewBox="0 0 200 200" role="img" aria-label="Маскот Реплики">
       <ellipse cx="100" cy="184" rx="58" ry="8" fill="#0b3d34" opacity="0.12" />
       <path d="M55 78 Q42 42 70 50 Q84 55 82 78" fill="#21b98f" />
       <path d="M145 78 Q158 42 130 50 Q116 55 118 78" fill="#21b98f" />

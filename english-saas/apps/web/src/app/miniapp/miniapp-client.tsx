@@ -106,7 +106,7 @@ export function MiniAppClient({
   return (
     <div className="app-play">
       <header className="app-play-head">
-        <span className="app-play-brand"><Mascot className="app-play-mascot-mini" /> Фраза</span>
+        <span className="app-play-brand"><Mascot className="app-play-mascot-mini" /> Реплика</span>
         <div className="app-play-counters">
           <span>🔥 Mini App</span>
           <span>⚡ {statusText}</span>
@@ -216,7 +216,7 @@ export function MiniAppClient({
           </div>
 
           <div className="app-play-stars">
-            <div><strong>Фраза Плюс</strong><small>Все темы и AI-репетитор</small></div>
+            <div><strong>Реплика Плюс</strong><small>Все темы и AI-репетитор</small></div>
             <a href="/app/billing" className="play-btn play-btn--primary">★ Stars</a>
           </div>
         </section>

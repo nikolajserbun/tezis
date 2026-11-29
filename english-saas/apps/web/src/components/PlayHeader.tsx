@@ -11,9 +11,9 @@ export function PlayHeader({
 }) {
   return (
     <header className="play-nav wrap">
-      <a href="/" className="play-logo" aria-label="Фраза — на главную">
+      <a href="/" className="play-logo" aria-label="Реплика — на главную">
         <span className="play-logo-mark"><Mascot className="play-logo-mascot" /></span>
-        Фраза
+        Реплика
       </a>
       {links.length > 0 && (
         <nav className="play-nav-links" aria-label="Разделы">

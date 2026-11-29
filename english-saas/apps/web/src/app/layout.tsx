@@ -7,7 +7,7 @@ const display = Unbounded({ subsets: ["latin", "cyrillic"], variable: "--font-co
 const playful = Nunito({ subsets: ["latin", "cyrillic"], variable: "--font-concept-play", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Фраза — английский каждый день",
+  title: "Реплика — английский каждый день",
   description: "Короткие уроки, живые фразы и AI-репетитор в Telegram Mini App. Для России и СНГ.",
 };
 
