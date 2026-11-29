@@ -15,11 +15,12 @@ export function verifyTelegramWidgetData(
   if (!hash) throw new Error("Missing Telegram hash");
 
   const raw = Object.fromEntries(params.entries());
-  const checkParams = new URLSearchParams(params);
-  checkParams.delete("hash");
-  const dataCheckString = [...checkParams.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([k, v]) => `${k}=${v}`)
+  // Telegram signs only its own fields. App-added params (e.g. `next` in the
+  // auth URL) must not take part in the check string, or the hash never matches.
+  const signedFields = ["auth_date", "first_name", "id", "last_name", "photo_url", "username"] as const;
+  const dataCheckString = signedFields
+    .filter((key) => params.has(key))
+    .map((key) => `${key}=${params.get(key)}`)
     .join("\n");
 
   const secretKey = crypto.createHash("sha256").update(botToken).digest();
