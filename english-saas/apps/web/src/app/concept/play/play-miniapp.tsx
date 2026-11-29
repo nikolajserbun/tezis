@@ -1,36 +1,57 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PhoneFrame } from "../phone-frame";
 import { Mascot } from "../mascot";
+import { NEXT_LEVEL_XP, path, questions, START_XP } from "./data";
 
 type Tab = "home" | "lesson" | "progress";
 
-const questions = [
-  { ru: "Я работаю в Москве", options: ["I work in Moscow", "I am work in Moscow", "I working Moscow"], answer: 0, tip: "I work — настоящее простое." },
-  { ru: "У меня есть собака", options: ["I have a dog", "I am have dog", "I has dog"], answer: 0, tip: "У меня есть → I have." },
-  { ru: "Она любит музыку", options: ["She like music", "She likes music", "She liking music"], answer: 1, tip: "She → likes." },
-];
-
 export function PlayMiniApp() {
   const [tab, setTab] = useState<Tab>("home");
+  const [lessonNumber, setLessonNumber] = useState(3);
   const [question, setQuestion] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [hearts, setHearts] = useState(5);
+  const [completed, setCompleted] = useState<number[]>([]);
   const [stars, setStars] = useState(false);
+
+  useEffect(() => {
+    const requested = Number(new URLSearchParams(window.location.search).get("lesson"));
+    if (Number.isInteger(requested) && requested >= 1 && requested <= path.length) {
+      setLessonNumber(requested);
+    }
+  }, []);
 
   const current = questions[question];
   const correct = selected === current.answer;
   const wrong = selected !== null && !correct;
+  const outOfHearts = hearts === 0;
+  const xp = START_XP + completed.length * 10;
+  const lessonTitle = path[lessonNumber - 1].title;
 
   function answer(index: number) {
-    if (selected !== null) return;
+    if (correct || outOfHearts || selected === index) return;
     setSelected(index);
-    if (index !== current.answer) setHearts((value) => Math.max(0, value - 1));
+    if (index === current.answer) {
+      setCompleted((value) => (value.includes(question) ? value : [...value, question]));
+    } else {
+      setHearts((value) => Math.max(0, value - 1));
+    }
+  }
+
+  function retry() {
+    setSelected(null);
   }
 
   function next() {
     setQuestion((value) => (value + 1) % questions.length);
+    setSelected(null);
+  }
+
+  function restart() {
+    setHearts(5);
+    setQuestion(0);
     setSelected(null);
   }
 
@@ -52,7 +73,7 @@ export function PlayMiniApp() {
             <span className="app-play-brand"><Mascot className="app-play-mascot-mini" /> Фраза</span>
             <div className="app-play-counters">
               <span>🔥 7</span>
-              <span>⚡ {340 + question * 10}</span>
+              <span>⚡ {xp}</span>
               <span>♥ {hearts}</span>
             </div>
           </header>
@@ -71,13 +92,15 @@ export function PlayMiniApp() {
               </div>
 
               <button type="button" className="app-play-primary" onClick={() => setTab("lesson")}>
-                Урок 3 · Знакомство
+                Урок {lessonNumber} · {lessonTitle}
               </button>
               <p className="app-play-hint">Ещё 5 минут — и цель дня достигнута</p>
 
               <div className="app-play-path-mini">
-                {["✓", "✓", "3", "4", "5"].map((label, index) => (
-                  <span key={index} className={index === 2 ? "is-active" : ""}>{label}</span>
+                {path.map((item, index) => (
+                  <span key={item.title} className={index + 1 === lessonNumber ? "is-active" : ""}>
+                    {item.state === "done" ? "✓" : index + 1}
+                  </span>
                 ))}
               </div>
             </section>
@@ -86,13 +109,13 @@ export function PlayMiniApp() {
           {tab === "lesson" && (
             <section className="app-play-screen">
               <div className="app-play-lesson-top">
-                <span>Урок 3</span>
+                <span>Урок {lessonNumber} · {lessonTitle}</span>
                 <span>{question + 1} / {questions.length}</span>
               </div>
               <div className="app-play-bar"><i style={{ width: `${((question + 1) / questions.length) * 100}%` }} /></div>
 
               <div className="app-play-question">
-                <Mascot mood={correct ? "cheer" : wrong ? "oops" : "happy"} className="app-play-question-mascot" />
+                <Mascot mood={outOfHearts || wrong ? "oops" : correct ? "cheer" : "happy"} className="app-play-question-mascot" />
                 <div><span>Переведите</span><h2>{current.ru}</h2></div>
               </div>
 
@@ -103,6 +126,8 @@ export function PlayMiniApp() {
                     type="button"
                     className={selected === index ? (correct ? "is-correct" : "is-wrong") : ""}
                     onClick={() => answer(index)}
+                    disabled={correct || outOfHearts}
+                    style={{ opacity: correct || outOfHearts ? 0.55 : 1 }}
                   >
                     {option}
                   </button>
@@ -110,17 +135,20 @@ export function PlayMiniApp() {
               </div>
 
               <div className="app-play-feedback" aria-live="polite">
-                {selected === null && <span>Нажмите на ответ</span>}
-                {correct && <span className="good">Верно! +10 XP</span>}
-                {wrong && <span className="bad">{current.tip}</span>}
+                {outOfHearts && <span className="bad">Сердечки закончились. Начните заново.</span>}
+                {!outOfHearts && correct && <span className="good">Верно! +10 XP · {current.tip}</span>}
+                {!outOfHearts && wrong && <span className="bad">Не совсем. {current.tip}</span>}
+                {!outOfHearts && selected === null && <span>Нажмите на ответ</span>}
               </div>
 
-              {correct ? (
+              {outOfHearts ? (
+                <button type="button" className="app-play-primary" onClick={restart}>Начать заново</button>
+              ) : correct ? (
                 <button type="button" className="app-play-primary" onClick={next}>Дальше</button>
+              ) : wrong ? (
+                <button type="button" className="app-play-primary" onClick={retry}>Попробовать ещё</button>
               ) : (
-                <button type="button" className="app-play-primary" onClick={next} disabled={selected === null}>
-                  {selected === null ? "Пропустить" : "Попробовать ещё"}
-                </button>
+                <button type="button" className="app-play-primary" onClick={next}>Пропустить</button>
               )}
             </section>
           )}
@@ -138,9 +166,9 @@ export function PlayMiniApp() {
                 <small>Рекорд — 12 дней</small>
               </div>
               <div className="app-play-skill">
-                <span>⚡ Уровень <b>A2 · 340 XP</b></span>
+                <span>⚡ Уровень <b>A2 · {xp} XP</b></span>
                 <i><em style={{ width: "62%" }} /></i>
-                <small>До B1 — 660 XP</small>
+                <small>До B1 — {Math.max(0, NEXT_LEVEL_XP - xp)} XP</small>
               </div>
 
               <div className="app-play-badges">
@@ -149,19 +177,36 @@ export function PlayMiniApp() {
 
               <div className="app-play-stars">
                 <div><strong>Фраза Плюс</strong><small>Все темы и AI-репетитор</small></div>
-                <button type="button" onClick={() => setStars(true)}>{stars ? "Есть" : "★ Stars"}</button>
+                <button type="button" onClick={() => setStars(true)} aria-pressed={stars}>
+                  {stars ? "Подключено" : "★ Stars"}
+                </button>
               </div>
             </section>
           )}
 
           <nav className="app-play-tabs" aria-label="Разделы Mini App">
-            <button type="button" className={tab === "home" ? "is-active" : ""} onClick={() => setTab("home")}>
+            <button
+              type="button"
+              className={tab === "home" ? "is-active" : ""}
+              onClick={() => setTab("home")}
+              aria-current={tab === "home" ? "page" : undefined}
+            >
               <span aria-hidden="true">⌂</span>Главная
             </button>
-            <button type="button" className={tab === "lesson" ? "is-active" : ""} onClick={() => setTab("lesson")}>
+            <button
+              type="button"
+              className={tab === "lesson" ? "is-active" : ""}
+              onClick={() => setTab("lesson")}
+              aria-current={tab === "lesson" ? "page" : undefined}
+            >
               <span aria-hidden="true">▷</span>Урок
             </button>
-            <button type="button" className={tab === "progress" ? "is-active" : ""} onClick={() => setTab("progress")}>
+            <button
+              type="button"
+              className={tab === "progress" ? "is-active" : ""}
+              onClick={() => setTab("progress")}
+              aria-current={tab === "progress" ? "page" : undefined}
+            >
               <span aria-hidden="true">★</span>Прогресс
             </button>
           </nav>

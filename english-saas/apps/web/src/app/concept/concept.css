@@ -395,6 +395,8 @@
 .play-lesson-options button { padding: 16px 20px; border-radius: 17px; border: 2px solid #e9e3f6; background: #fff; color: var(--p-ink); text-align: left; font-size: 15px; font-weight: 800; box-shadow: 0 4px 0 #e9e3f6; transition: transform .15s ease, border-color .2s ease; }
 .play-lesson-options button:hover { transform: translateY(-2px); border-color: var(--p-violet); }
 .play-lesson-options button.is-selected { border-color: var(--p-violet); background: #f2efff; }
+.play-lesson-options button.is-correct { border-color: var(--p-mint); background: #eafaf4; color: #17795c; box-shadow: 0 4px 0 #b9e9d8; }
+.play-lesson-options button.is-wrong { border-color: var(--p-coral); background: #fff0ec; color: #b8402a; box-shadow: 0 4px 0 #ffc6b8; }
 .play-lesson-feedback { min-height: 24px; margin-top: 18px; font-size: 13px; font-weight: 700; color: #8c82ab; }
 .play-lesson-feedback .good { color: #168765; }
 .play-lesson-feedback .bad { color: #d8543a; }
