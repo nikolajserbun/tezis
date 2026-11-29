@@ -126,6 +126,20 @@ PRODUCTS: list[dict[str, Any]] = [
         "sort_order": 31,
     },
     {
+        "slug": "neurons-500",
+        "title": "+500 Neurons",
+        "description": "Разовая пачка Neurons, когда недельного лимита уже не хватает.",
+        "kind": "digital",
+        "price_minor": 19900,
+        "neurons_pack": 500.0,
+        "features": [
+            "500 Neurons сразу после оплаты",
+            "действует вместе с любой подпиской",
+            "не обновляется автоматически",
+        ],
+        "sort_order": 15,
+    },
+    {
         "slug": "content-plan-30",
         "title": "Контент-план на 30 дней",
         "description": "Готовый план публикаций с рубриками, темами и CTA.",

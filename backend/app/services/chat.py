@@ -88,7 +88,7 @@ async def ask(
     message: str,
     web_search: bool = True,
 ) -> ChatAnswer:
-    allowed, sub, is_free, _used, neurons_limit = (
+    allowed, sub, is_free, used_before, neurons_limit = (
         await subscriptions.reserve_slot(session, user)
     )
     if not allowed:
@@ -150,6 +150,13 @@ async def ask(
             neurons=neurons,
             cost_minor=cost,
         )
+    )
+    await subscriptions.charge_credit(
+        session,
+        user,
+        base_limit=neurons_limit,
+        used_before=used_before,
+        neurons=neurons,
     )
     await referrals.accrue_for_first_request(session, user)
     await session.commit()

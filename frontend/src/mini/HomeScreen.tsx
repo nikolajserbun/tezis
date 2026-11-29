@@ -86,6 +86,9 @@ export function HomeScreen() {
           {usage.resets_at
             ? `Обновление ${date(usage.resets_at)} · подписка до ${date(usage.expires_at)}`
             : 'Бесплатные Neurons не обновляются — оформите подписку для еженедельного пополнения'}
+          {usage.neurons_credit > 0 && (
+            <span className="mt-1 block">Докуплено сверх лимита: {neurons(usage.neurons_credit)}</span>
+          )}
         </p>
       </section>
 

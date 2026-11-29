@@ -29,6 +29,7 @@ class UserOut(ORMModel):
     balance_minor: int
     neurons_bonus: float = 0.0
     neurons_limit_override: float | None = None
+    neurons_credit: float = 0.0
     is_blocked: bool
     onboarding_completed: bool
     created_at: datetime
@@ -101,6 +102,7 @@ class ProductOut(ORMModel):
     price_stars: int | None = None
     duration_days: int | None = None
     neurons_per_week: float = 0.0
+    neurons_pack: float = 0.0
     brand_limit: int
     file_key: str | None = None
     cover_url: str | None = None
@@ -218,6 +220,8 @@ class UsageOut(BaseModel):
     neurons_limit: float = 0.0
     neurons_used: float = 0.0
     neurons_left: float = 0.0
+    # Unspent one-off Neurons from top-ups and coupons.
+    neurons_credit: float = 0.0
     # Next weekly refill; None means the free budget never refreshes.
     resets_at: datetime | None = None
     expires_at: datetime | None = None
@@ -407,6 +411,7 @@ class ProductCreateIn(BaseModel):
     price_stars: int | None = Field(default=None, ge=0)
     duration_days: int | None = Field(default=None, ge=1)
     neurons_per_week: float = Field(default=0.0, ge=0)
+    neurons_pack: float = Field(default=0.0, ge=0, le=10_000_000)
     brand_limit: int = Field(default=1, ge=1)
     file_key: str | None = None
     cover_url: str | None = None
@@ -427,6 +432,7 @@ class ProductUpdateIn(BaseModel):
     price_stars: int | None = Field(default=None, ge=0)
     duration_days: int | None = Field(default=None, ge=1)
     neurons_per_week: float | None = Field(default=None, ge=0)
+    neurons_pack: float | None = Field(default=None, ge=0, le=10_000_000)
     brand_limit: int | None = Field(default=None, ge=1)
     file_key: str | None = None
     cover_url: str | None = None
@@ -508,3 +514,109 @@ class DashboardOut(BaseModel):
     recent_orders: list[OrderOut] = []
     top_products: list[TopProductOut] = []
     daily: list[DailyPointOut] = []
+
+
+# ---------------------------------------------------------------------------
+# Coupons
+# ---------------------------------------------------------------------------
+
+
+class CouponOut(ORMModel):
+    id: UUID
+    code: str
+    title: str
+    description: str
+    bonus_neurons: float
+    trial_days: int | None = None
+    product_id: UUID | None = None
+    product_title: str | None = None
+    max_uses: int
+    used_count: int
+    expires_at: datetime | None = None
+    is_active: bool
+    created_at: datetime
+
+
+class CouponCreateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=3, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+    title: str = Field(min_length=2, max_length=160)
+    description: str = Field(default="", max_length=1000)
+    bonus_neurons: float = Field(default=0.0, ge=0, le=1_000_000)
+    trial_days: int | None = Field(default=None, ge=1, le=365)
+    product_id: UUID | None = None
+    max_uses: int = Field(default=1, ge=1, le=100_000)
+    expires_at: datetime | None = None
+    is_active: bool = True
+
+
+class CouponUpdateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str | None = Field(default=None, min_length=3, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+    title: str | None = Field(default=None, min_length=2, max_length=160)
+    description: str | None = Field(default=None, max_length=1000)
+    bonus_neurons: float | None = Field(default=None, ge=0, le=1_000_000)
+    trial_days: int | None = Field(default=None, ge=1, le=365)
+    product_id: UUID | None = None
+    max_uses: int | None = Field(default=None, ge=1, le=100_000)
+    expires_at: datetime | None = None
+    is_active: bool | None = None
+
+
+class CouponRedeemIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=1, max_length=32)
+
+
+class CouponRedeemOut(BaseModel):
+    code: str
+    bonus_neurons: float
+    trial_applied: bool
+    trial_days: int
+    plan_title: str | None = None
+    neurons_left: float
+
+
+# ---------------------------------------------------------------------------
+# Unit economics
+# ---------------------------------------------------------------------------
+
+
+class PlanEconomicsOut(BaseModel):
+    plan: str
+    revenue_minor: int
+    orders_count: int
+    neurons_spent: float
+    tokens: int
+    ai_cost_minor: int
+    margin_minor: int
+    margin_bp: int
+
+
+class EconomyDayOut(BaseModel):
+    day: str
+    revenue_minor: int
+    ai_cost_minor: int
+    neurons_spent: float
+    margin_minor: int
+
+
+class EconomicsOut(BaseModel):
+    days: int
+    revenue_minor: int
+    refunds_minor: int
+    expenses_minor: int
+    ai_cost_minor: int
+    neurons_spent: float
+    tokens: int
+    paying_users: int
+    active_users: int
+    margin_minor: int
+    margin_bp: int
+    revenue_per_neuron: float
+    cost_per_neuron: float
+    plans: list[PlanEconomicsOut] = []
+    daily: list[EconomyDayOut] = []

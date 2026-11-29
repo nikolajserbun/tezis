@@ -121,6 +121,14 @@ class User(Base, TimestampMixin):
         Float, default=0.0, nullable=False, server_default=text("0")
     )
     neurons_limit_override: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # One-off Neurons from coupons and top-up packs. ``neurons_credit_spent``
+    # is scoped to the current quota window and resets with a weekly plan.
+    neurons_credit: Mapped[float] = mapped_column(
+        Float, default=0.0, nullable=False, server_default=text("0")
+    )
+    neurons_credit_spent: Mapped[float] = mapped_column(
+        Float, default=0.0, nullable=False, server_default=text("0")
+    )
     is_blocked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     onboarding_completed: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
@@ -186,6 +194,10 @@ class Product(Base, TimestampMixin):
     neurons_per_week: Mapped[float] = mapped_column(
         Float, default=0.0, nullable=False, server_default=text("0")
     )
+    # One-off Neurons granted once when a digital pack is paid for.
+    neurons_pack: Mapped[float] = mapped_column(
+        Float, default=0.0, nullable=False, server_default=text("0")
+    )
     brand_limit: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     file_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     cover_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
@@ -196,6 +208,58 @@ class Product(Base, TimestampMixin):
     @property
     def is_subscription(self) -> bool:
         return self.kind == ProductKind.SUBSCRIPTION.value
+
+
+class Coupon(Base, TimestampMixin):
+    __tablename__ = "coupons"
+    __table_args__ = (Index("ix_coupons_code", "code", unique=True),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    code: Mapped[str] = mapped_column(String(32), nullable=False)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    bonus_neurons: Mapped[float] = mapped_column(
+        Float, default=0.0, nullable=False, server_default=text("0")
+    )
+    trial_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    product_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("products.id", ondelete="RESTRICT"), nullable=True
+    )
+    max_uses: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    used_count: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False, server_default=text("0")
+    )
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class CouponRedemption(Base):
+    __tablename__ = "coupon_redemptions"
+    __table_args__ = (
+        UniqueConstraint("coupon_id", "user_id", name="uq_coupon_redemption_user"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    coupon_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("coupons.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    bonus_neurons: Mapped[float] = mapped_column(
+        Float, default=0.0, nullable=False, server_default=text("0")
+    )
+    trial_days: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False, server_default=text("0")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
 
 
 class Cart(Base, TimestampMixin):

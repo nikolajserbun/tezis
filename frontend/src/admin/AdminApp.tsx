@@ -13,6 +13,8 @@ import PayoutsSection from './Payouts'
 import SupportSection from './Support'
 import SettingsSection from './Settings'
 import ExpensesSection from './Expenses'
+import EconomicsSection from './Economics'
+import CouponsSection from './Coupons'
 import AuditSection from './Audit'
 import { ROLE_LABELS, type Config, type SectionId } from './types'
 import { useApi } from '../lib/api'
@@ -34,6 +36,8 @@ const NAV: NavItem[] = [
   { id: 'support', label: 'Поддержка' },
   { id: 'settings', label: 'Настройки' },
   { id: 'expenses', label: 'Расходы' },
+  { id: 'economics', label: 'Экономика' },
+  { id: 'coupons', label: 'Промокоды' },
   { id: 'audit', label: 'Журнал' },
 ]
 
@@ -178,6 +182,8 @@ export default function AdminApp() {
       case 'support': return <SupportSection />
       case 'settings': return isAdmin ? <SettingsSection isOwner={isOwner} /> : null
       case 'expenses': return isAdmin ? <ExpensesSection /> : null
+      case 'economics': return isAdmin ? <EconomicsSection /> : null
+      case 'coupons': return isAdmin ? <CouponsSection canManage={isAdmin} /> : null
       case 'audit': return isAdmin ? <AuditSection /> : null
     }
   }

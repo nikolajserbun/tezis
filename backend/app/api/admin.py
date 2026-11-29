@@ -35,7 +35,11 @@ from app.schemas import (
     AuditLogOut,
     BroadcastCreateIn,
     BroadcastOut,
+    CouponCreateIn,
+    CouponOut,
+    CouponUpdateIn,
     DashboardOut,
+    EconomicsOut,
     ExpenseCreateIn,
     ExpenseOut,
     OrderOut,
@@ -58,7 +62,9 @@ from app.services import (
     audit,
     broadcasts,
     community,
+    coupons,
     delivery,
+    economics,
     notifications,
     orders,
     payments,
@@ -99,6 +105,15 @@ async def dashboard(
     session: AsyncSession = Depends(get_session),
 ) -> DashboardOut:
     return await analytics.dashboard(session)
+
+
+@router.get("/economics", response_model=EconomicsOut)
+async def economics_report(
+    days: int = Query(default=30, ge=1, le=365),
+    _: User = Depends(require_staff()),
+    session: AsyncSession = Depends(get_session),
+) -> EconomicsOut:
+    return await economics.report(session, days)
 
 
 # ---------------------------------------------------------------------------
@@ -243,6 +258,7 @@ async def create_product(
             data["duration_days"] = 30
         if not data["neurons_per_week"] or data["neurons_per_week"] <= 0:
             raise ValidationError("Укажите Neurons в неделю для подписки")
+        data["neurons_pack"] = 0.0
     elif data["neurons_per_week"]:
         data["neurons_per_week"] = 0.0
     product = Product(**data)
@@ -282,8 +298,10 @@ async def update_product(
         if value is None and field not in nullable_fields:
             raise ValidationError(f"Поле {field} не может быть null")
         setattr(product, field, value)
-    if product.is_subscription and product.neurons_per_week <= 0:
-        raise ValidationError("Укажите Neurons в неделю для подписки")
+    if product.is_subscription:
+        if product.neurons_per_week <= 0:
+            raise ValidationError("Укажите Neurons в неделю для подписки")
+        product.neurons_pack = 0.0
     await session.commit()
     await audit.log_action(
         session,
@@ -315,6 +333,81 @@ async def archive_product(
         action="product.archive",
         entity_type="product",
         entity_id=str(product.id),
+        ip=client_ip(request),
+    )
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Coupons
+# ---------------------------------------------------------------------------
+
+
+@router.get("/coupons", response_model=list[CouponOut])
+async def list_coupons(
+    _: User = Depends(require_staff()),
+    session: AsyncSession = Depends(get_session),
+) -> list[CouponOut]:
+    return await coupons.list_coupons(session)
+
+
+@router.post("/coupons", response_model=CouponOut)
+async def create_coupon(
+    payload: CouponCreateIn,
+    request: Request,
+    actor: User = Depends(require_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> CouponOut:
+    result = await coupons.create_coupon(session, payload, actor)
+    await audit.log_action(
+        session,
+        actor=actor,
+        action="coupon.create",
+        entity_type="coupon",
+        entity_id=str(result.id),
+        payload={"code": result.code},
+        ip=client_ip(request),
+    )
+    return result
+
+
+@router.patch("/coupons/{coupon_id}", response_model=CouponOut)
+async def update_coupon(
+    coupon_id: UUID,
+    payload: CouponUpdateIn,
+    request: Request,
+    actor: User = Depends(require_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> CouponOut:
+    coupon = await coupons.get_coupon(session, coupon_id)
+    result = await coupons.update_coupon(session, coupon, payload)
+    await audit.log_action(
+        session,
+        actor=actor,
+        action="coupon.update",
+        entity_type="coupon",
+        entity_id=str(coupon_id),
+        payload=payload.model_dump(exclude_unset=True),
+        ip=client_ip(request),
+    )
+    return result
+
+
+@router.delete("/coupons/{coupon_id}")
+async def deactivate_coupon(
+    coupon_id: UUID,
+    request: Request,
+    actor: User = Depends(require_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, bool]:
+    coupon = await coupons.get_coupon(session, coupon_id)
+    await coupons.deactivate_coupon(session, coupon)
+    await audit.log_action(
+        session,
+        actor=actor,
+        action="coupon.deactivate",
+        entity_type="coupon",
+        entity_id=str(coupon_id),
         ip=client_ip(request),
     )
     return {"ok": True}

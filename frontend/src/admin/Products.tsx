@@ -14,6 +14,7 @@ interface ProductFormState {
   priceStars: string
   durationDays: string
   neuronsPerWeek: string
+  neuronsPack: string
   brandLimit: string
   fileKey: string
   coverUrl: string
@@ -33,6 +34,7 @@ function emptyForm(): ProductFormState {
     priceStars: '',
     durationDays: '',
     neuronsPerWeek: '',
+    neuronsPack: '',
     brandLimit: '1',
     fileKey: '',
     coverUrl: '',
@@ -53,6 +55,7 @@ function formFromProduct(product: Product): ProductFormState {
     priceStars: product.price_stars === null ? '' : String(product.price_stars),
     durationDays: product.duration_days === null ? '' : String(product.duration_days),
     neuronsPerWeek: product.kind === 'subscription' ? String(product.neurons_per_week) : '',
+    neuronsPack: product.kind === 'digital' && product.neurons_pack > 0 ? String(product.neurons_pack) : '',
     brandLimit: String(product.brand_limit),
     fileKey: product.file_key ?? '',
     coverUrl: product.cover_url ?? '',
@@ -118,6 +121,7 @@ export default function ProductsSection({ canManage }: { canManage: boolean }) {
       if (form.kind === 'subscription' && neuronsPerWeek <= 0) {
         throw new Error('Для подписки укажите Neurons в неделю больше нуля')
       }
+      const neuronsPack = optionalFloat(form.neuronsPack, 'Neurons в пачке')
 
       const body: Record<string, unknown> = {
         title: form.title.trim(),
@@ -127,6 +131,7 @@ export default function ProductsSection({ canManage }: { canManage: boolean }) {
         price_stars: optionalInt(form.priceStars, 'Цена в звёздах'),
         duration_days: optionalInt(form.durationDays, 'Длительность'),
         neurons_per_week: form.kind === 'subscription' ? neuronsPerWeek : 0,
+        neurons_pack: form.kind === 'digital' ? neuronsPack : 0,
         brand_limit: brandLimit,
         file_key: form.fileKey.trim() || null,
         cover_url: form.coverUrl.trim() || null,
@@ -209,6 +214,9 @@ export default function ProductsSection({ canManage }: { canManage: boolean }) {
                         {product.kind === 'subscription'
                           ? `${product.neurons_per_week} Neurons/нед`
                           : '—'}
+                        {product.kind === 'digital' && product.neurons_pack > 0 && (
+                          <span className="block">+{product.neurons_pack} Neurons разово</span>
+                        )}
                         <span className="block">{product.brand_limit} бренд(а)</span>
                       </td>
                       <td>
@@ -330,6 +338,20 @@ export default function ProductsSection({ canManage }: { canManage: boolean }) {
                 value={form.neuronsPerWeek}
                 onChange={(event) => update('neuronsPerWeek', event.target.value)}
                 disabled={form.kind !== 'subscription'}
+              />
+            </Field>
+            <Field
+              label="Neurons в пачке"
+              hint={form.kind === 'digital' ? 'Начисляется один раз после оплаты.' : 'Только для цифровых товаров.'}
+            >
+              <input
+                className="input"
+                type="number"
+                min={0}
+                step="0.1"
+                value={form.neuronsPack}
+                onChange={(event) => update('neuronsPack', event.target.value)}
+                disabled={form.kind !== 'digital'}
               />
             </Field>
             <Field label="Лимит брендов">

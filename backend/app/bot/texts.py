@@ -149,10 +149,14 @@ def product_card(product: Product) -> str:
             f"Лимит: {quota}\n"
             f"Цена: <b>{product_price(product)}</b>"
         )
+    pack = ""
+    if product.neurons_pack > 0:
+        pack = f"⚡️ +{product.neurons_pack:g} Neurons сразу после оплаты\n"
     return (
         f"📦 <b>{product.title}</b>\n\n"
         f"{product.description}\n"
         f"{features}\n\n"
+        f"{pack}"
         f"Цена: <b>{product_price(product)}</b>"
     )
 

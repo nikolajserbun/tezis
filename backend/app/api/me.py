@@ -19,6 +19,8 @@ from app.schemas import (
     ChatMessageOut,
     ChatOut,
     ChatSourceOut,
+    CouponRedeemIn,
+    CouponRedeemOut,
     GenerationIn,
     GenerationOut,
     MeOut,
@@ -35,6 +37,7 @@ from app.schemas import (
 from app.services import (
     ai,
     chat,
+    coupons,
     notifications,
     orders,
     referrals,
@@ -88,6 +91,19 @@ async def usage(
     session: AsyncSession = Depends(get_session),
 ) -> UsageOut:
     return await subscriptions.usage(session, user)
+
+
+@router.post(
+    "/coupons/redeem",
+    response_model=CouponRedeemOut,
+    dependencies=[Depends(rate_limit("coupon-redeem", 10, 60))],
+)
+async def redeem_coupon(
+    payload: CouponRedeemIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> CouponRedeemOut:
+    return await coupons.redeem(session, user, payload.code)
 
 
 @router.get("/orders", response_model=list[OrderOut])

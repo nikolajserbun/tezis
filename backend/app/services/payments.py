@@ -40,12 +40,20 @@ def parse_invoice_payload(payload: str) -> UUID:
 async def _activate_order(session: AsyncSession, order: Order) -> Order:
     """Grant entitlements after the caller has atomically claimed the order."""
     for item in order.items:
-        if item.kind == "subscription" and item.product_id is not None:
-            product = await session.get(Product, item.product_id)
-            if product is not None:
-                await subscriptions.create_or_extend(
-                    session, user=order.user, product=product, order_id=order.id
-                )
+        if item.product_id is None:
+            continue
+        product = await session.get(Product, item.product_id)
+        if product is None:
+            continue
+        if product.neurons_pack > 0:
+            # One-off packs raise the cap immediately and stay until spent.
+            order.user.neurons_credit = float(order.user.neurons_credit or 0) + float(
+                product.neurons_pack
+            ) * item.quantity
+        if item.kind == "subscription":
+            await subscriptions.create_or_extend(
+                session, user=order.user, product=product, order_id=order.id
+            )
 
     await session.flush()
     return order
@@ -217,6 +225,19 @@ async def refund_order(
     for sub in subs:
         sub.status = SubscriptionStatus.CANCELED.value
         sub.expires_at = now
+
+    user = await session.get(User, order.user_id)
+    if user is not None:
+        for item in order.items:
+            if item.product_id is None:
+                continue
+            product = await session.get(Product, item.product_id)
+            if product is not None and product.neurons_pack > 0:
+                user.neurons_credit = max(
+                    float(user.neurons_credit or 0)
+                    - float(product.neurons_pack) * item.quantity,
+                    0.0,
+                )
 
     await session.commit()
     return await orders.get_order(session, order.id), payment

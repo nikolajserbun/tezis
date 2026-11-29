@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { EmptyState, ErrorState, PageHeader, Spinner } from '../components/ui'
 import { money, neurons, plural } from '../lib/format'
-import type { Invoice, Order, Product } from '../lib/api'
+import type { CouponRedeemResult, Invoice, Order, Product } from '../lib/api'
 import { useMini, useMiniApi } from './context'
 import { BlockTitle, OrdersList, StarsPrice } from './parts'
 import { openInvoice } from './telegram'
@@ -15,9 +15,11 @@ const FILTERS: { value: CatalogKind; label: string }[] = [
 ]
 
 export function ShopScreen() {
-  const { config, run, bumpOrders, refreshMe, notify, haptic } = useMini()
+  const { config, me, run, bumpOrders, refreshMe, notify, haptic } = useMini()
   const [kind, setKind] = useState<CatalogKind>('all')
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [couponCode, setCouponCode] = useState('')
+  const [redeeming, setRedeeming] = useState(false)
   const path = kind === 'all' ? '/api/v1/catalog' : `/api/v1/catalog?kind=${kind}`
   const catalog = useMiniApi<Product[]>(path)
   const isDev = config.dev_payments_enabled ?? config.app_env === 'dev'
@@ -64,9 +66,51 @@ export function ShopScreen() {
     refreshMe()
   }
 
+  const redeemCoupon = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault()
+    const code = couponCode.trim()
+    if (!code) return
+    setRedeeming(true)
+    const result = await run<CouponRedeemResult>('/api/v1/me/coupons/redeem', {
+      method: 'POST',
+      body: { code },
+    })
+    setRedeeming(false)
+    if (!result) return
+    setCouponCode('')
+    refreshMe()
+    bumpOrders()
+    const parts: string[] = []
+    if (result.bonus_neurons > 0) parts.push(`+${result.bonus_neurons} Neurons`)
+    if (result.trial_applied) parts.push(`${result.trial_days} дней ${result.plan_title ?? 'подписки'}`)
+    notify(`Промокод активирован${parts.length ? `: ${parts.join(', ')}` : ''}`)
+  }
+
   return (
     <div className="space-y-6">
-      <PageHeader title="Магазин" subtitle="Подписки и инструменты для вашего контента." />
+      <PageHeader title="Магазин" subtitle="Подписки, инструменты и докупка Neurons." />
+
+      <section className="card p-5">
+        <BlockTitle>Промокод</BlockTitle>
+        <p className="hint mb-3">
+          {me.usage.neurons_credit > 0
+            ? `Доступно докупленных Neurons: ${neurons(me.usage.neurons_credit)}`
+            : 'Есть промокод? Активируйте его здесь.'}
+        </p>
+        <form className="flex gap-2" onSubmit={(event) => void redeemCoupon(event)}>
+          <input
+            className="input uppercase"
+            value={couponCode}
+            onChange={(event) => setCouponCode(event.target.value)}
+            placeholder="Например, START3"
+            maxLength={32}
+            aria-label="Промокод"
+          />
+          <button type="submit" className="btn-primary shrink-0" disabled={redeeming || !couponCode.trim()}>
+            {redeeming ? '…' : 'Активировать'}
+          </button>
+        </form>
+      </section>
 
       <section>
         <BlockTitle>Заказы на оплате</BlockTitle>
@@ -140,6 +184,9 @@ export function ShopScreen() {
                       )}
                       {product.kind === 'subscription' && product.neurons_per_week > 0 && (
                         <span>{neurons(product.neurons_per_week)} Neurons в неделю</span>
+                      )}
+                      {product.neurons_pack > 0 && (
+                        <span>+{neurons(product.neurons_pack)} сразу после оплаты</span>
                       )}
                       <span>{product.brand_limit} бренд-профиля</span>
                     </div>

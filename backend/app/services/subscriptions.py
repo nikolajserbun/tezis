@@ -83,11 +83,16 @@ def _current_period(sub: Subscription) -> tuple[datetime, datetime]:
     return start, min(end, expires)
 
 
-async def _sync_period(session: AsyncSession, sub: Subscription) -> None:
+async def _sync_period(
+    session: AsyncSession, sub: Subscription, user: User | None = None
+) -> None:
     start, end = _current_period(sub)
     if start != aware(sub.current_period_start) or end != aware(sub.current_period_end):
         sub.current_period_start = start
         sub.current_period_end = end
+        # Credit consumed in the previous window must not shrink this one.
+        if user is not None:
+            user.neurons_credit_spent = 0.0
         await session.flush()
 
 
@@ -96,6 +101,37 @@ def _neuron_limit(user: User, base: float) -> float:
     if user.neurons_limit_override is not None:
         base = float(user.neurons_limit_override)
     return max(base + float(user.neurons_bonus or 0), 0.0)
+
+
+def _effective_limit(user: User, base: float) -> float:
+    """Base allowance plus the full value of purchased/bonus credits.
+
+    Consumed credit stays in the cap until the quota window rolls over, so a
+    top-up raises the limit by exactly the amount bought, not twice.
+    """
+    return _neuron_limit(user, base) + float(user.neurons_credit or 0) + float(
+        user.neurons_credit_spent or 0
+    )
+
+
+async def charge_credit(
+    session: AsyncSession,
+    user: User,
+    *,
+    base_limit: float,
+    used_before: float,
+    neurons: float,
+) -> None:
+    """Move the overage from unspent credit into this window's spent credit."""
+    if neurons <= 0:
+        return
+    needed = max(0.0, used_before + neurons - base_limit - float(user.neurons_credit_spent or 0))
+    applied = min(needed, max(float(user.neurons_credit or 0), 0.0))
+    if applied <= 0:
+        return
+    user.neurons_credit = max(float(user.neurons_credit or 0) - applied, 0.0)
+    user.neurons_credit_spent = float(user.neurons_credit_spent or 0) + applied
+    await session.flush()
 
 
 async def free_neuron_limit(session: AsyncSession) -> float:
@@ -129,17 +165,19 @@ async def check_limit(
     """Return (allowed, subscription, is_free, neurons_used, neurons_limit)."""
     sub = await get_active(session, user.id)
     if sub is not None:
-        await _sync_period(session, sub)
-        limit = _neuron_limit(user, float(sub.neurons_per_week or 0))
+        await _sync_period(session, sub, user)
+        base = _neuron_limit(user, float(sub.neurons_per_week or 0))
+        limit = _effective_limit(user, base)
         used = await _used_neurons(
             session, user.id, subscription_id=sub.id, since=sub.current_period_start
         )
-        return used < limit, sub, False, used, limit
+        return used < limit, sub, False, used, base
 
     # Without a subscription the budget is lifetime: old usage is never reset.
-    limit = _neuron_limit(user, await free_neuron_limit(session))
+    base = _neuron_limit(user, await free_neuron_limit(session))
+    limit = _effective_limit(user, base)
     used = await _used_neurons(session, user.id)
-    return used < limit, None, True, used, limit
+    return used < limit, None, True, used, base
 
 
 async def subscription_neuron_usage(
@@ -156,8 +194,10 @@ async def subscription_neuron_usage(
 async def usage(session: AsyncSession, user: User) -> UsageOut:
     sub = await get_active(session, user.id)
     if sub is not None:
+        await _sync_period(session, sub, user)
         _start, end = _current_period(sub)
-        limit = _neuron_limit(user, float(sub.neurons_per_week or 0))
+        base = _neuron_limit(user, float(sub.neurons_per_week or 0))
+        limit = _effective_limit(user, base)
         used = await _used_neurons(
             session, user.id, subscription_id=sub.id, since=sub.current_period_start
         )
@@ -167,17 +207,20 @@ async def usage(session: AsyncSession, user: User) -> UsageOut:
             neurons_limit=limit,
             neurons_used=used,
             neurons_left=max(limit - used, 0.0),
+            neurons_credit=max(float(user.neurons_credit or 0), 0.0),
             resets_at=end,
             expires_at=sub.expires_at,
         )
 
-    limit = _neuron_limit(user, await free_neuron_limit(session))
+    base = _neuron_limit(user, await free_neuron_limit(session))
+    limit = _effective_limit(user, base)
     used = await _used_neurons(session, user.id)
     return UsageOut(
         has_subscription=False,
         neurons_limit=limit,
         neurons_used=used,
         neurons_left=max(limit - used, 0.0),
+        neurons_credit=max(float(user.neurons_credit or 0), 0.0),
         resets_at=None,
     )
 
@@ -188,9 +231,10 @@ async def create_or_extend(
     user: User,
     product: Product,
     order_id: UUID | None = None,
+    duration_days: int | None = None,
 ) -> Subscription:
     now = utcnow()
-    duration = timedelta(days=product.duration_days or 30)
+    duration = timedelta(days=duration_days or product.duration_days or 30)
     weekly = float(product.neurons_per_week or 0)
     current = await get_active(session, user.id)
 
@@ -208,6 +252,9 @@ async def create_or_extend(
         current.status = SubscriptionStatus.CANCELED.value
         current.expires_at = now
 
+    # A new plan opens a fresh quota window: credit spent under the old one
+    # must not carry over.
+    user.neurons_credit_spent = 0.0
     sub = Subscription(
         user_id=user.id,
         product_id=product.id,

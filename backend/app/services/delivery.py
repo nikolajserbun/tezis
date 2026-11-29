@@ -24,6 +24,13 @@ async def _send_digital(
     session: AsyncSession, bot: Bot, order: Order, item: OrderItem
 ) -> None:
     product = await session.get(Product, item.product_id) if item.product_id else None
+    if product is not None and product.neurons_pack > 0:
+        await bot.send_message(
+            order.user.tg_id,
+            f"⚡️ <b>{esc(item.title)}</b>\n\n"
+            f"Начислено {product.neurons_pack:g} Neurons. "
+            "Они расходуются после обычного лимита и не сгорают еженедельно.",
+        )
     if product is None or not product.file_key:
         await bot.send_message(
             order.user.tg_id,

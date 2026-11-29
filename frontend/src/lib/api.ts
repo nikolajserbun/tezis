@@ -99,6 +99,7 @@ export interface User {
   balance_minor: number
   neurons_bonus: number
   neurons_limit_override: number | null
+  neurons_credit: number
   is_blocked: boolean
   onboarding_completed: boolean
   created_at: string
@@ -118,6 +119,8 @@ export interface Usage {
   neurons_limit: number
   neurons_used: number
   neurons_left: number
+  // Unspent one-off Neurons from top-ups and coupons.
+  neurons_credit: number
   // Next weekly refill; null means the free lifetime budget never refreshes.
   resets_at: string | null
   expires_at: string | null
@@ -140,6 +143,7 @@ export interface Product {
   price_stars: number | null
   duration_days: number | null
   neurons_per_week: number
+  neurons_pack: number
   brand_limit: number
   file_key: string | null
   cover_url: string | null
@@ -352,6 +356,68 @@ export interface Dashboard {
   recent_orders: Order[]
   top_products: TopProduct[]
   daily: DailyPoint[]
+}
+
+export interface Coupon {
+  id: string
+  code: string
+  title: string
+  description: string
+  bonus_neurons: number
+  trial_days: number | null
+  product_id: string | null
+  product_title: string | null
+  max_uses: number
+  used_count: number
+  expires_at: string | null
+  is_active: boolean
+  created_at: string
+}
+
+export interface CouponRedeemResult {
+  code: string
+  bonus_neurons: number
+  trial_applied: boolean
+  trial_days: number
+  plan_title: string | null
+  neurons_left: number
+}
+
+export interface PlanEconomics {
+  plan: string
+  revenue_minor: number
+  orders_count: number
+  neurons_spent: number
+  tokens: number
+  ai_cost_minor: number
+  margin_minor: number
+  margin_bp: number
+}
+
+export interface EconomyDay {
+  day: string
+  revenue_minor: number
+  ai_cost_minor: number
+  neurons_spent: number
+  margin_minor: number
+}
+
+export interface Economics {
+  days: number
+  revenue_minor: number
+  refunds_minor: number
+  expenses_minor: number
+  ai_cost_minor: number
+  neurons_spent: number
+  tokens: number
+  paying_users: number
+  active_users: number
+  margin_minor: number
+  margin_bp: number
+  revenue_per_neuron: number
+  cost_per_neuron: number
+  plans: PlanEconomics[]
+  daily: EconomyDay[]
 }
 
 export interface Invoice {
