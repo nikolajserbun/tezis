@@ -1,10 +1,12 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { ExerciseCard } from "@/components/ExerciseCard";
 import { submitAnswerAction } from "@/lib/submit-answer";
 import { getUserPlanCode, planRank, requiredPlanForLevel } from "@/lib/billing";
+import { Mascot } from "@/components/Mascot";
+import { PlayHeader } from "@/components/PlayHeader";
+import { PlayFooter } from "@/components/PlayFooter";
 
 export default async function LessonPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
@@ -21,37 +23,69 @@ export default async function LessonPage({ params }: { params: Promise<{ id: str
   const progress = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: user.id, lessonId: lesson.id } } });
 
   return (
-    <main className="mx-auto max-w-4xl px-6 py-10">
-      <p className="text-sm text-slate-500">{lesson.module.course.title} / {lesson.module.title}</p>
-      <h1 className="mt-2 text-3xl font-bold">{lesson.title}</h1>
-      <p className="mt-2 text-slate-600">{lesson.summary}</p>
-      <div className="mt-4 rounded-xl bg-white p-4 ring-1 ring-slate-200 text-sm">Статус: <b>{progress?.status ?? "NOT_STARTED"}</b> · Баллы: <b>{progress?.score ?? 0}</b> · План: <b>{planCode}</b></div>
-      {locked && (
-        <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-950">
-          <div className="font-semibold">Этот урок доступен на тарифе {required} и выше</div>
-          <p className="mt-1 text-sm">Ваш текущий план: {planCode}. Откройте тарифы, чтобы разблокировать курс.</p>
-          <Link href="/app/billing" className="mt-3 inline-block rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white no-underline">Открыть тарифы</Link>
-        </div>
-      )}
+    <main className="play" id="top">
+      <PlayHeader
+        links={[
+          { href: "/app", label: "Путь" },
+          { href: "/app/billing", label: "Тарифы" },
+        ]}
+        actions={<a href="/app" className="play-nav-cta">К кабинету</a>}
+      />
 
-      <div className="mt-8 space-y-4">
-        {!locked && lesson.exercises.map((ex) => (
-          <ExerciseCard
-            key={ex.id}
-            lessonId={lesson.id}
-            exercise={{
-              id: ex.id,
-              type: ex.type,
-              prompt: ex.prompt,
-              points: ex.points,
-              payload: ex.payload as any,
-              attempts: ex.attempts.map((a) => ({ isCorrect: a.isCorrect, score: a.score, answer: a.answer as any })),
-            }}
-            submitAction={submitAnswerAction}
-          />
-        ))}
-        {lesson.exercises.length === 0 && <div className="rounded-xl bg-white p-6 ring-1 ring-slate-200 text-slate-600">В уроке пока нет упражнений.</div>}
-      </div>
+      <section className="play-section wrap">
+        <div className="app-play-hello">
+          <div>
+            <span>{lesson.module.course.title} / {lesson.module.title}</span>
+            <h1>{lesson.title}</h1>
+          </div>
+          <Mascot mood={locked ? "oops" : "cheer"} className="app-play-hello-mascot" />
+        </div>
+        <p>{lesson.summary}</p>
+        <div className="play-art-card">
+          <span className="play-art-label">Статус урока</span>
+          <div className="play-list-item">
+            <span>Прогресс: <b>{progress?.status ?? "NOT_STARTED"}</b></span>
+            <small>Баллы: {progress?.score ?? 0} · План: {planCode}</small>
+          </div>
+        </div>
+        {locked && (
+          <div className="play-lesson-side">
+            <Mascot mood="oops" className="play-lesson-mascot" />
+            <h3>Нужен тариф {required} и выше</h3>
+            <p>Ваш текущий план: {planCode}. Откройте тарифы, чтобы разблокировать курс.</p>
+            <a href="/app/billing" className="play-btn play-btn--primary">Открыть тарифы</a>
+          </div>
+        )}
+      </section>
+
+      <section className="play-section wrap">
+        <div className="play-section-head">
+          <h2>Упражнения</h2>
+          <p>Отвечайте по одному — после каждого ответа сразу видно результат.</p>
+        </div>
+        <div className="play-list">
+          {!locked && lesson.exercises.map((ex) => (
+            <ExerciseCard
+              key={ex.id}
+              lessonId={lesson.id}
+              exercise={{
+                id: ex.id,
+                type: ex.type,
+                prompt: ex.prompt,
+                points: ex.points,
+                payload: ex.payload as any,
+                attempts: ex.attempts.map((a) => ({ isCorrect: a.isCorrect, score: a.score, answer: a.answer as any })),
+              }}
+              submitAction={submitAnswerAction}
+            />
+          ))}
+          {lesson.exercises.length === 0 && (
+            <div className="play-lesson-side"><h3>В уроке пока нет упражнений</h3><p>Добавьте их в админке.</p></div>
+          )}
+        </div>
+      </section>
+
+      <PlayFooter />
     </main>
   );
 }

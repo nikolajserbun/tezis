@@ -1,8 +1,10 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { logoutAction } from "@/lib/actions";
+import { Mascot } from "@/components/Mascot";
+import { PlayHeader } from "@/components/PlayHeader";
+import { PlayFooter } from "@/components/PlayFooter";
 
 export default async function LearnerDashboardPage() {
   const user = await getCurrentUser();
@@ -15,51 +17,99 @@ export default async function LearnerDashboardPage() {
   });
   const progress = await prisma.lessonProgress.findMany({ where: { userId: user.id } });
   const completed = new Set(progress.filter((p) => p.status === "COMPLETED").map((p) => p.lessonId));
+  const streak = (await prisma.streak.findUnique({ where: { userId: user.id } }))?.current ?? 0;
 
   return (
-    <main className="mx-auto max-w-6xl px-6 py-12">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold">Кабинет ученика</h1>
-          <p className="mt-2 text-slate-600">Привет, {user.name ?? user.email}! Продолжайте обучение.</p>
-        </div>
-        <div className="flex gap-2">
-          <Link href="/app/billing" className="rounded-lg border px-3 py-2 text-sm no-underline">Подписка</Link>
-          <Link href="/app/profile" className="rounded-lg border px-3 py-2 text-sm no-underline">Профиль</Link>
-          <form action={logoutAction}><button className="rounded-lg border px-3 py-2 text-sm">Выйти</button></form>
-        </div>
-      </div>
+    <main className="play" id="top">
+      <PlayHeader
+        links={[
+          { href: "#path", label: "Путь" },
+          { href: "#lesson", label: "Урок" },
+          { href: "/app/billing", label: "Тарифы" },
+        ]}
+        actions={
+          <>
+            <a href="/app/profile" className="play-nav-login">Профиль</a>
+            <form action={logoutAction}><button type="submit" className="play-nav-cta">Выйти</button></form>
+          </>
+        }
+      />
 
-      <div className="mt-8 grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl bg-white p-5 ring-1 ring-slate-200"><div className="text-sm text-slate-500">Пройдено уроков</div><div className="mt-2 text-3xl font-bold">{completed.size}</div></div>
-        <div className="rounded-2xl bg-white p-5 ring-1 ring-slate-200"><div className="text-sm text-slate-500">Стрик</div><div className="mt-2 text-3xl font-bold">{(await prisma.streak.findUnique({ where: { userId: user.id } }))?.current ?? 0}</div></div>
-        <div className="rounded-2xl bg-white p-5 ring-1 ring-slate-200"><div className="text-sm text-slate-500">Роль</div><div className="mt-2 text-xl font-semibold">{user.role}</div></div>
-      </div>
+      <section className="play-section wrap" id="lesson">
+        <div className="app-play-hello">
+          <div><span>Кабинет ученика</span><h1>Привет, {user.name ?? user.email}!</h1></div>
+          <Mascot mood="cheer" className="app-play-hello-mascot" />
+        </div>
+        <div className="play-section-head"><p>Продолжайте обучение — каждый верный ответ приближает к цели.</p></div>
+      </section>
 
-      <h2 className="mt-10 text-2xl font-semibold">Курсы</h2>
-      <div className="mt-4 space-y-4">
-        {courses.map((course) => (
-          <section key={course.id} className="rounded-2xl bg-white p-6 ring-1 ring-slate-200">
-            <div className="flex items-center justify-between"><div><h3 className="text-xl font-semibold">{course.title}</h3><p className="text-sm text-slate-600">{course.description}</p></div><span className="rounded-full bg-slate-100 px-3 py-1 text-xs">{course.level}</span></div>
-            <div className="mt-4 space-y-3">
-              {course.modules.map((m) => (
-                <div key={m.id}>
-                  <div className="font-medium">{m.order}. {m.title}</div>
-                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                    {m.lessons.map((l) => (
-                      <Link key={l.id} href={`/app/lessons/${l.id}`} className="rounded-xl border px-4 py-3 no-underline hover:bg-slate-50">
-                        <div className="font-medium text-slate-900">{l.order}. {l.title}</div>
-                        <div className="text-xs text-slate-500">{completed.has(l.id) ? "Пройден" : "Не пройден"} · {l.estimatedMinutes} мин</div>
-                      </Link>
-                    ))}
+      <section className="play-section wrap play-benefits">
+        <div className="play-benefit">
+          <span className="play-benefit-icon">✓</span>
+          <h3>Пройдено уроков</h3>
+          <p><b>{completed.size}</b> из уроков курсов отмечены как завершённые.</p>
+        </div>
+        <div className="play-benefit">
+          <span className="play-benefit-icon">🔥</span>
+          <h3>Серия</h3>
+          <p><b>{streak} дней</b> подряд. Возвращайтесь каждый день, чтобы не сбить серию.</p>
+        </div>
+        <div className="play-benefit">
+          <span className="play-benefit-icon">🎯</span>
+          <h3>Роль</h3>
+          <p><b>{user.role}</b>. Тариф и статус подписки — в разделе «Подписка».</p>
+        </div>
+      </section>
+
+      <section className="play-section wrap" id="path">
+        <div className="play-section-head">
+          <h2>Ваш путь</h2>
+          <p>Курсы, модули и уроки. Откройте урок, чтобы выполнить упражнения.</p>
+        </div>
+        <div className="play-list">
+          {courses.map((course) => (
+            <article key={course.id} className="play-plan">
+              <div className="play-lesson-top">
+                <h3>{course.title}</h3>
+                <span className="play-art-label">{course.level}</span>
+              </div>
+              <div className="play-section-head"><p>{course.description}</p></div>
+              <div className="play-list">
+                {course.modules.map((module) => (
+                  <div key={module.id}>
+                    <div className="play-art-label">{module.order}. {module.title}</div>
+                    <div className="play-list">
+                      {module.lessons.map((lesson) => (
+                        <a key={lesson.id} href={`/app/lessons/${lesson.id}`} className="play-list-item">
+                          <span>{lesson.order}. {lesson.title}</span>
+                          <small>{completed.has(lesson.id) ? "Пройден" : "Не пройден"} · {lesson.estimatedMinutes} мин →</small>
+                        </a>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        ))}
-        {courses.length === 0 && <div className="rounded-xl bg-white p-6 ring-1 ring-slate-200 text-slate-600">Пока нет опубликованных курсов. Добавьте их в админке.</div>}
-      </div>
+                ))}
+              </div>
+            </article>
+          ))}
+          {courses.length === 0 && (
+            <div className="play-lesson-side"><h3>Пока нет опубликованных курсов</h3><p>Добавьте их в админке — здесь появится ваш путь.</p></div>
+          )}
+        </div>
+      </section>
+
+      <section className="play-mini wrap">
+        <div className="play-mini-visual">
+          <div className="play-mini-card"><span>Следующий шаг</span><strong>Продолжить путь</strong><i><em /></i></div>
+          <Mascot className="play-mini-mascot" />
+        </div>
+        <div className="play-mini-copy">
+          <h2>Учитесь в Telegram</h2>
+          <p>Today, урок, AI-чат, практика речи и прогресс — в Mini App внутри чата.</p>
+          <a href="/miniapp" className="play-btn play-btn--primary">Открыть Mini App</a>
+        </div>
+      </section>
+
+      <PlayFooter />
     </main>
   );
 }

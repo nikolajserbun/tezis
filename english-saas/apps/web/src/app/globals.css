@@ -7,9 +7,13 @@
 }
 
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+  @apply antialiased;
+  background: var(--p-bg, #fffcf2);
+  color: var(--p-ink, #342a63);
+  font-family: var(--font-concept-play, Nunito), system-ui, sans-serif;
 }
 
 a {
-  @apply text-brand-700;
+  color: inherit;
+  text-decoration: none;
 }

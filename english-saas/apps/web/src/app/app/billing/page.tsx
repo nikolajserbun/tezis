@@ -2,6 +2,9 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getUserPlanCode } from "@/lib/billing";
+import { Mascot } from "@/components/Mascot";
+import { PlayHeader } from "@/components/PlayHeader";
+import { PlayFooter } from "@/components/PlayFooter";
 
 export default async function BillingPage() {
   const user = await getCurrentUser();
@@ -13,39 +16,58 @@ export default async function BillingPage() {
   ]);
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-12">
-      <h1 className="text-3xl font-bold">Подписка</h1>
-      <p className="mt-2 text-slate-600">Текущий план: <b>{planCode}</b></p>
+    <main className="play" id="top">
+      <PlayHeader
+        links={[{ href: "/app", label: "Путь" }, { href: "/app/profile", label: "Профиль" }]}
+        actions={<a href="/app" className="play-nav-cta">К кабинету</a>}
+      />
 
-      <div className="mt-8 grid gap-4 md:grid-cols-3">
-        {plans.map((plan) => (
-          <div key={plan.id} className="rounded-2xl bg-white p-6 ring-1 ring-slate-200">
-            <div className="text-sm text-slate-500">{plan.code}</div>
-            <div className="mt-1 text-xl font-semibold">{plan.name}</div>
-            <div className="mt-2 text-3xl font-bold">{plan.priceMinor === 0 ? "0 ₽" : `${Math.round(plan.priceMinor / 100)} ₽`}<span className="text-sm font-normal text-slate-500">/мес</span></div>
-            <p className="mt-2 text-sm text-slate-600">{plan.description}</p>
-            {plan.priceMinor > 0 ? (
-              <div className="mt-4 space-y-2">
-                <a href={`https://t.me/${process.env.TELEGRAM_BOT_USERNAME ?? "your_bot"}?start=subscribe_${plan.code}`} className="inline-block rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white no-underline">Оплатить Telegram Stars</a>
-                <div className="text-xs text-slate-500">Откройте бота и используйте /subscribe. Оплата проходит внутри Telegram, без YooKassa.</div>
-              </div>
-            ) : (
-              <div className="mt-4 text-sm text-slate-500">Активен по умолчанию</div>
-            )}
-          </div>
-        ))}
-      </div>
+      <section className="play-section wrap">
+        <div className="app-play-hello">
+          <div><span>Подписка</span><h1>Выберите темп</h1></div>
+          <Mascot mood="cheer" className="app-play-hello-mascot" />
+        </div>
+        <p>Текущий план: <b>{planCode}</b>. Оплата проходит внутри Telegram через Stars.</p>
+      </section>
 
-      <h2 className="mt-10 text-xl font-semibold">История платежей</h2>
-      <div className="mt-4 space-y-2">
-        {payments.map((p) => (
-          <div key={p.id} className="rounded-xl bg-white p-4 ring-1 ring-slate-200 text-sm flex justify-between gap-4">
-            <div><div className="font-medium">{p.description ?? p.provider}</div><div className="text-slate-500">{p.createdAt.toLocaleString("ru-RU")}</div></div>
-            <div className="text-right"><div>{p.currency === "XTR" ? `${p.amountMinor} ⭐` : `${Math.round(p.amountMinor / 100)} ₽`}</div><div className="text-slate-500">{p.status}</div></div>
-          </div>
-        ))}
-        {payments.length === 0 && <div className="rounded-xl bg-white p-4 ring-1 ring-slate-200 text-sm text-slate-500">Платежей пока нет.</div>}
-      </div>
+      <section className="play-section wrap">
+        <div className="play-plans">
+          {plans.map((plan) => (
+            <article key={plan.id} className={`play-plan ${plan.code === "PLUS" ? "play-plan--featured" : ""}`}>
+              {plan.code === "PLUS" && <span className="play-plan-badge">Лучший выбор</span>}
+              <h3>{plan.name}</h3>
+              <p className="play-plan-price">{plan.priceMinor === 0 ? "0 ₽" : `${Math.round(plan.priceMinor / 100)} ₽`}<small>/мес</small></p>
+              <p className="play-art-label">{plan.description}</p>
+              {plan.priceMinor > 0 ? (
+                <a
+                  href={`https://t.me/${process.env.TELEGRAM_BOT_USERNAME ?? "your_bot"}?start=subscribe_${plan.code}`}
+                  className="play-plan-btn play-plan-btn--bright"
+                >
+                  Оплатить Stars
+                </a>
+              ) : (
+                <div className="play-form-note">Активен по умолчанию</div>
+              )}
+              {plan.priceMinor > 0 && <div className="play-art-label">Откройте бота и используйте /subscribe. Без YooKassa.</div>}
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="play-section wrap">
+        <div className="play-section-head"><h2>История платежей</h2></div>
+        <div className="play-list">
+          {payments.map((p) => (
+            <div key={p.id} className="play-list-item">
+              <span>{p.description ?? p.provider}<small>{p.createdAt.toLocaleString("ru-RU")} · {p.status}</small></span>
+              <span>{p.currency === "XTR" ? `${p.amountMinor} ⭐` : `${Math.round(p.amountMinor / 100)} ₽`}</span>
+            </div>
+          ))}
+          {payments.length === 0 && <div className="play-form-note">Платежей пока нет.</div>}
+        </div>
+      </section>
+
+      <PlayFooter />
     </main>
   );
 }

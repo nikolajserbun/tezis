@@ -1,15 +1,20 @@
 import type { Metadata } from "next";
+import { Nunito, Unbounded } from "next/font/google";
 import "./globals.css";
+import "../styles/play.css";
+
+const display = Unbounded({ subsets: ["latin", "cyrillic"], variable: "--font-concept-display", display: "swap" });
+const playful = Nunito({ subsets: ["latin", "cyrillic"], variable: "--font-concept-play", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "English SaaS — изучение английского",
-  description: "SaaS-платформа: сайт, админка, Telegram-бот и Mini App для изучения английского.",
+  title: "Фраза — английский каждый день",
+  description: "Короткие уроки, живые фразы и AI-репетитор в Telegram Mini App. Для России и СНГ.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ru">
-      <body>{children}</body>
+      <body className={`${display.variable} ${playful.variable}`}>{children}</body>
     </html>
   );
 }
