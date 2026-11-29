@@ -1,0 +1,515 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  CONTENT_MANAGER
+  SUPPORT
+  STUDENT
+}
+
+enum UserStatus {
+  ACTIVE
+  BLOCKED
+  PENDING
+  DELETED
+}
+
+enum BillingProvider {
+  YOOKASSA
+  TELEGRAM_STARS
+  MANUAL
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELED
+  REFUNDED
+}
+
+enum SubscriptionStatus {
+  PENDING
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
+enum EntitlementStatus {
+  ACTIVE
+  INACTIVE
+  EXPIRED
+  REVOKED
+}
+
+enum PlanInterval {
+  MONTH
+  YEAR
+}
+
+enum CourseLevel {
+  A1
+  A2
+  B1
+  B2
+  C1
+  C2
+}
+
+enum ExerciseType {
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  FILL_GAP
+  MATCHING
+  LISTENING
+  ORDERING
+  SPEAKING_PROMPT
+}
+
+enum ProgressStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum AiConversationScope {
+  GENERAL
+  LESSON
+  SPEAKING
+}
+
+enum AiMessageRole {
+  SYSTEM
+  USER
+  ASSISTANT
+  TOOL
+}
+
+enum WebhookProcessingStatus {
+  RECEIVED
+  PROCESSED
+  FAILED
+  IGNORED
+}
+
+model User {
+  id             String            @id @default(cuid())
+  email          String?           @unique
+  emailVerified  DateTime?
+  passwordHash   String?
+  name           String?
+  avatarUrl      String?
+  role           Role              @default(STUDENT)
+  status         UserStatus        @default(ACTIVE)
+  locale         String            @default("ru")
+  timezone       String            @default("Europe/Moscow")
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  deletedAt      DateTime?
+
+  profile        Profile?
+  telegramAccount TelegramAccount?
+  linkTokens     TelegramLinkToken[]
+  sessions       Session[]
+  enrollments    Enrollment[]
+  attempts       ExerciseAttempt[]
+  lessonProgress LessonProgress[]
+  subscriptions  Subscription[]
+  payments       Payment[]
+  entitlements   Entitlement[]
+  aiUsage        AiUsageLedger[]
+  aiConversations AiConversation[]
+  speechSubmissions SpeechSubmission[]
+  notifications  Notification[]
+  auditLogs      AuditLog[]        @relation("AuditActor")
+  streak         Streak?
+
+  @@index([role, status])
+}
+
+model Profile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  level       CourseLevel @default(A1)
+  goal        String?
+  studyMinutesPerDay Int @default(15)
+  onboardingCompletedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model TelegramAccount {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  telegramId    BigInt   @unique
+  username      String?
+  firstName     String?
+  lastName      String?
+  languageCode  String?
+  isBot         Boolean  @default(false)
+  linkedAt      DateTime @default(now())
+  lastAuthAt    DateTime?
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([telegramId])
+}
+
+model TelegramLinkToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  ip        String?
+  userAgent String?
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model Course {
+  id          String      @id @default(cuid())
+  slug        String      @unique
+  title       String
+  description String?
+  level       CourseLevel @default(A1)
+  published   Boolean     @default(false)
+  coverUrl    String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  modules     Module[]
+  enrollments Enrollment[]
+}
+
+model Module {
+  id        String   @id @default(cuid())
+  courseId  String
+  order     Int
+  title     String
+  description String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons   Lesson[]
+
+  @@unique([courseId, order])
+}
+
+model Lesson {
+  id          String   @id @default(cuid())
+  moduleId    String
+  order       Int
+  title       String
+  summary     String?
+  content     Json?
+  estimatedMinutes Int @default(10)
+  published   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  module      Module   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  exercises   Exercise[]
+  progress    LessonProgress[]
+
+    aiConversations AiConversation[]
+
+  @@unique([moduleId, order])
+}
+
+model Exercise {
+  id        String       @id @default(cuid())
+  lessonId  String
+  order     Int
+  type      ExerciseType
+  prompt    String
+  payload   Json
+  points    Int          @default(1)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  lesson    Lesson       @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  attempts  ExerciseAttempt[]
+  speechSubmissions SpeechSubmission[]
+
+  @@unique([lessonId, order])
+}
+
+model Enrollment {
+  id        String   @id @default(cuid())
+  userId    String
+  courseId  String
+  startedAt DateTime @default(now())
+  completedAt DateTime?
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+}
+
+model LessonProgress {
+  id          String         @id @default(cuid())
+  userId      String
+  lessonId    String
+  status      ProgressStatus @default(NOT_STARTED)
+  score       Int            @default(0)
+  completedAt DateTime?
+  updatedAt   DateTime       @updatedAt
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson      Lesson         @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId])
+  @@index([userId, status])
+}
+
+model ExerciseAttempt {
+  id         String   @id @default(cuid())
+  userId     String
+  exerciseId String
+  answer     Json
+  isCorrect  Boolean?
+  score      Int      @default(0)
+  feedback   String?
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercise   Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@index([userId, exerciseId, createdAt])
+}
+
+model Streak {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  current   Int      @default(0)
+  longest   Int      @default(0)
+  lastActiveDate DateTime?
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Plan {
+  id          String       @id @default(cuid())
+  code        String       @unique
+  name        String
+  description String?
+  priceMinor  Int
+  currency    String       @default("RUB")
+  interval    PlanInterval
+  isActive    Boolean      @default(true)
+  features    Json
+  limits      Json
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id                String             @id @default(cuid())
+  userId            String
+  planId            String
+  provider          BillingProvider
+  externalId        String?
+  status            SubscriptionStatus @default(PENDING)
+  currentPeriodStart DateTime?
+  currentPeriodEnd  DateTime?
+  cancelAtPeriodEnd Boolean            @default(false)
+  canceledAt        DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan              Plan               @relation(fields: [planId], references: [id])
+  payments          Payment[]
+  entitlements      Entitlement[]
+
+  @@index([userId, status])
+  @@index([provider, externalId])
+}
+
+model Payment {
+  id              String          @id @default(cuid())
+  userId          String
+  subscriptionId  String?
+  provider        BillingProvider
+  externalId      String?
+  amountMinor     Int
+  currency        String          @default("RUB")
+  status          PaymentStatus   @default(PENDING)
+  description     String?
+  metadata        Json?
+  paidAt          DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscription    Subscription?   @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  webhookEvents   WebhookEvent[]
+
+  @@index([provider, externalId])
+  @@index([userId, status])
+}
+
+model WebhookEvent {
+  id           String                 @id @default(cuid())
+  provider     BillingProvider
+  externalEventId String
+  type         String
+  payload      Json
+  status       WebhookProcessingStatus @default(RECEIVED)
+  error        String?
+  paymentId    String?
+  processedAt  DateTime?
+  createdAt    DateTime               @default(now())
+  payment      Payment?               @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@unique([provider, externalEventId])
+  @@index([status, createdAt])
+}
+
+model Entitlement {
+  id             String            @id @default(cuid())
+  userId         String
+  subscriptionId String?
+  code           String
+  status         EntitlementStatus @default(ACTIVE)
+  source         BillingProvider   @default(MANUAL)
+  startsAt       DateTime          @default(now())
+  endsAt         DateTime?
+  metadata       Json?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscription   Subscription?     @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, code, status])
+  @@index([endsAt])
+}
+
+model AiConversation {
+  id        String      @id @default(cuid())
+  userId    String
+  lessonId  String?
+  title     String?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson    Lesson?     @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  messages  AiMessage[]
+
+  @@index([userId, updatedAt])
+}
+
+model AiMessage {
+  id             String         @id @default(cuid())
+  conversationId String
+  role           String
+  content        String
+  tokensIn       Int?
+  tokensOut      Int?
+  metadata       Json?
+  createdAt      DateTime       @default(now())
+  conversation   AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+model AiUsageLedger {
+  id        String   @id @default(cuid())
+  userId    String
+  feature   String
+  units     Int
+  metadata  Json?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, feature, createdAt])
+}
+
+model SpeechSubmission {
+  id           String   @id @default(cuid())
+  userId       String
+  exerciseId   String?
+  audioUrl     String
+  transcript   String?
+  durationMs   Int?
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercise     Exercise? @relation(fields: [exerciseId], references: [id], onDelete: SetNull)
+  assessment   SpeechAssessment?
+
+  @@index([userId, createdAt])
+}
+
+model SpeechAssessment {
+  id                 String   @id @default(cuid())
+  submissionId       String   @unique
+  pronunciationScore Float
+  fluencyScore       Float
+  accuracyScore      Float
+  feedback           String
+  issues             Json?
+  raw                Json?
+  createdAt          DateTime @default(now())
+  submission         SpeechSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String?
+  channel   String
+  type      String
+  payload   Json
+  status    String   @default("PENDING")
+  scheduledAt DateTime?
+  sentAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status, scheduledAt])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  action    String
+  targetType String
+  targetId  String?
+  diff      Json?
+  metadata  Json?
+  createdAt DateTime @default(now())
+  actor     User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([targetType, targetId, createdAt])
+}
+
+model JobLog {
+  id        String   @id @default(cuid())
+  queue     String
+  jobName   String
+  status    String
+  payload   Json?
+  result    Json?
+  error     String?
+  startedAt DateTime?
+  finishedAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([queue, jobName, createdAt])
+}

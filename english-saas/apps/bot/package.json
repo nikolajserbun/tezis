@@ -1,0 +1,26 @@
+{
+  "name": "@english-saas/bot",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "lint": "echo 'lint:bot'",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "echo 'test:bot'"
+  },
+  "dependencies": {
+    "@english-saas/db": "workspace:*",
+    "@english-saas/integrations": "workspace:*",
+    "@english-saas/shared": "workspace:*",
+    "dotenv": "^16.5.0",
+    "grammy": "^1.36.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.30",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3"
+  }
+}

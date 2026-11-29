@@ -1,0 +1,16 @@
+node_modules
+.next
+dist
+.turbo
+.env
+.env.*
+!.env.example
+coverage
+*.log
+.DS_Store
+prisma/migrations/*.sql.bak
+storage
+.tmp
+
+storage/uploads/
+apps/web/public/uploads/
