@@ -38,7 +38,9 @@ pnpm dev
 
 Production: `https://english-saas-ten.vercel.app`. Vercel-проект `english-saas`, Root Directory `english-saas/apps/web`, Node 24.x. Сборка: `pnpm --filter @english-saas/db db:generate && pnpm build`. База — Supabase Postgres (session pooler, `?sslmode=require`), дополнительные файлы исходников из монорепозитория включены (`sourceFilesOutsideRootDirectory`).
 
-Обязательные env в Vercel (Production и Preview): `DATABASE_URL`, `AUTH_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `WEB_URL`, `AUTH_URL`, `MINIAPP_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`, `AI_PROVIDER`, `SPEECH_PROVIDER`, `STT_PROVIDER`, `SPEECH_ASSESSMENT_PROVIDER`, `STARS_START_PRICE`, `STARS_PRO_PRICE`.
+Обязательные env в Vercel (Production и Preview): `DATABASE_URL`, `AUTH_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `WEB_URL`, `AUTH_URL`, `MINIAPP_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`, `AI_PROVIDER`, `SPEECH_PROVIDER`, `STT_PROVIDER`, `SPEECH_ASSESSMENT_PROVIDER`, `STARS_START_PRICE`, `STARS_PRO_PRICE`, `CRON_SECRET`.
+
+Supabase Free приостанавливает проект после 1 недели без активности. Vercel Cron раз в день (`0 6 * * *`) вызывает `/api/cron/ping`, который делает запись в БД и не даёт проекту уснуть. Маршрут защищён `CRON_SECRET` (Vercel автоматически передаёт `Authorization: Bearer $CRON_SECRET`). Надёжнее всего перевести организацию Supabase на Pro: на платных планах проекты не приостанавливаются.
 
 Схема и сид на production применяются вручную:
 
