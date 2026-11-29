@@ -1,17 +1,6 @@
 import { z } from "zod";
 import { exercisePayloadSchema, exerciseTypeSchema } from "@english-saas/shared";
 
-export const registerSchema = z.object({
-  name: z.string().min(2, "Введите имя"),
-  email: z.string().email("Некорректный email"),
-  password: z.string().min(8, "Минимум 8 символов"),
-});
-
-export const loginSchema = z.object({
-  email: z.string().email("Некорректный email"),
-  password: z.string().min(1, "Введите пароль"),
-});
-
 export const courseSchema = z.object({
   slug: z.string().min(2).regex(/^[a-z0-9-]+$/, "slug: латиница, цифры, дефис"),
   title: z.string().min(2),

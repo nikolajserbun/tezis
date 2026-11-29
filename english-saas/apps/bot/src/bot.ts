@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
-import { Bot, InlineKeyboard } from "grammy";
-import { ensureTelegramUser, prisma } from "@english-saas/db";
+import { Bot, InlineKeyboard, type Context } from "grammy";
+import { Prisma, ensureTelegramUser, prisma } from "@english-saas/db";
+import { createLoginLinkToken } from "@english-saas/integrations";
 
 function hashToken(value: string) {
   return crypto.createHash("sha256").update(value).digest("hex");
@@ -23,6 +24,90 @@ export function createBot(): Bot {
     START: Number(process.env.STARS_START_PRICE ?? 100),
     PRO: Number(process.env.STARS_PRO_PRICE ?? 250),
   };
+
+  const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
+  const GOALS = ["Путешествия", "Работа", "Экзамен", "Разговор"] as const;
+  const MINUTES = [10, 15, 20, 30, 45, 60] as const;
+  type OnboardingStep = "level" | "goal" | "minutes";
+  type OnboardingDraft = { level?: string; goal?: string; studyMinutesPerDay?: number };
+
+  function readDraft(value: unknown): OnboardingDraft {
+    if (!value || typeof value !== "object") return {};
+    const raw = value as Record<string, unknown>;
+    return {
+      level: typeof raw.level === "string" ? raw.level : undefined,
+      goal: typeof raw.goal === "string" ? raw.goal : undefined,
+      studyMinutesPerDay: typeof raw.studyMinutesPerDay === "number" ? raw.studyMinutesPerDay : undefined,
+    };
+  }
+
+  function onboardingText(step: OnboardingStep, draft: OnboardingDraft, intro?: string) {
+    const prefix = intro ? `${intro}\n\n` : "";
+    if (step === "level") {
+      return `${prefix}Шаг 1 из 3. С какого уровня начнём?${draft.level ? `\nСейчас выбрано: ${draft.level}.` : ""}`;
+    }
+    if (step === "goal") {
+      return `${prefix}Шаг 2 из 3. Зачем вам английский?${draft.goal ? `\nСейчас выбрано: ${draft.goal}.` : ""}`;
+    }
+    return `${prefix}Шаг 3 из 3. Сколько минут в день занимаемся?${draft.studyMinutesPerDay ? `\nСейчас выбрано: ${draft.studyMinutesPerDay} мин.` : ""}`;
+  }
+
+  function onboardingKeyboard(step: OnboardingStep) {
+    const kb = new InlineKeyboard();
+    if (step === "level") {
+      LEVELS.forEach((level, index) => {
+        kb.text(level, `onb:level:${level}`);
+        if ((index + 1) % 3 === 0) kb.row();
+      });
+    } else if (step === "goal") {
+      GOALS.forEach((goal, index) => {
+        kb.text(goal, `onb:goal:${index}`);
+        if ((index + 1) % 2 === 0) kb.row();
+      });
+    } else {
+      MINUTES.forEach((minutes, index) => {
+        kb.text(`${minutes} мин`, `onb:minutes:${index}`);
+        if ((index + 1) % 3 === 0) kb.row();
+      });
+    }
+    return kb.row().text("Пропустить", "onb:skip");
+  }
+
+  async function replyWithOnboarding(ctx: Context, userId: string, step: OnboardingStep, intro?: string) {
+    const profile = await prisma.profile.findUnique({ where: { userId } });
+    if (!profile) {
+      await ctx.reply("Не удалось найти профиль. Нажмите /start ещё раз.");
+      return;
+    }
+    const draft = readDraft(profile.onboardingDraft);
+    await prisma.profile.update({ where: { userId }, data: { onboardingStep: step } });
+    await ctx.reply(onboardingText(step, draft, intro), { reply_markup: onboardingKeyboard(step) });
+  }
+
+  async function finishOnboarding(userId: string, patch: OnboardingDraft = {}, skip = false) {
+    const profile = await prisma.profile.findUnique({ where: { userId } });
+    if (!profile) return null;
+    const draft = { ...readDraft(profile.onboardingDraft), ...patch };
+    return prisma.profile.update({
+      where: { userId },
+      data: {
+        ...(skip
+          ? {}
+          : {
+              level: (draft.level ?? "A1") as any,
+              goal: draft.goal ?? "Разговор",
+              studyMinutesPerDay: draft.studyMinutesPerDay ?? 15,
+            }),
+        onboardingCompletedAt: new Date(),
+        onboardingStep: null,
+        onboardingDraft: Prisma.DbNull,
+      },
+    });
+  }
+
+  function isAdminRole(role: string) {
+    return ["OWNER", "ADMIN", "CONTENT_MANAGER", "SUPPORT"].includes(role);
+  }
 
   bot.command("start", async (ctx) => {
     const payload = ctx.match?.trim();
@@ -61,8 +146,9 @@ export function createBot(): Bot {
 
     if (!ctx.from) return await ctx.reply("Не удалось определить Telegram пользователя.");
 
+    let account: Awaited<ReturnType<typeof ensureTelegramUser>> = null;
     try {
-      const account = await ensureTelegramUser(ctx.from);
+      account = await ensureTelegramUser(ctx.from);
       if (!account || account.status !== "ACTIVE") {
         return await ctx.reply("Аккаунт деактивирован. Напишите в поддержку.");
       }
@@ -70,12 +156,51 @@ export function createBot(): Bot {
       console.error("failed to create Telegram account", e);
       return await ctx.reply("Не удалось создать аккаунт. Попробуйте /start ещё раз.");
     }
+    if (!account) return;
+
+    const profile = await prisma.profile.findUnique({ where: { userId: account.id } });
+    if (profile && !profile.onboardingCompletedAt) {
+      await replyWithOnboarding(
+        ctx,
+        account.id,
+        "level",
+        "Добро пожаловать в Реплику! Аккаунт уже создан — настроим обучение.",
+      );
+      return;
+    }
 
     const kb = new InlineKeyboard().webApp("Открыть Реплику", `${webUrl}/miniapp`).url("Открыть сайт", webUrl);
     await ctx.reply(
       "Добро пожаловать в Реплику! Аккаунт уже создан — просто откройте Mini App и продолжайте обучение.",
       { reply_markup: kb },
     );
+  });
+
+  bot.command("onboarding", async (ctx) => {
+    const linked = ctx.from ? await findLinkedUser(ctx.from.id) : null;
+    if (!linked) return await ctx.reply("Нажмите /start, чтобы создать аккаунт.");
+    await replyWithOnboarding(ctx, linked.userId, "level", "Настроим обучение за три шага.");
+  });
+
+  bot.command("login", async (ctx) => {
+    const linked = ctx.from ? await findLinkedUser(ctx.from.id) : null;
+    if (!linked || !isAdminRole(linked.user.role)) {
+      await ctx.reply("Команда доступна только администраторам Реплики.");
+      return;
+    }
+    const secret = process.env.AUTH_SECRET;
+    if (!secret || secret.length < 16) {
+      await ctx.reply("Вход по ссылке пока не настроен на сервере.");
+      return;
+    }
+    try {
+      const token = createLoginLinkToken(linked.userId, Number(linked.telegramId), secret, 10);
+      const url = `${webUrl}/login?token=${encodeURIComponent(token)}&next=${encodeURIComponent("/admin")}`;
+      await ctx.reply(`Ссылка для входа в админ-панель действует 10 минут:\n${url}`);
+    } catch (e) {
+      console.error("failed to create admin login link", e);
+      await ctx.reply("Не удалось создать ссылку для входа. Попробуйте ещё раз.");
+    }
   });
 
   bot.command("lesson", async (ctx) => {
@@ -136,6 +261,79 @@ export function createBot(): Bot {
     await prisma.payment.update({ where: { id: payment.id }, data: { externalId: payload } }).catch(() => {});
   });
 
+  bot.callbackQuery(/^onb:/, async (ctx) => {
+    const linked = ctx.from ? await findLinkedUser(ctx.from.id) : null;
+    if (!linked) {
+      await ctx.answerCallbackQuery({ text: "Сначала нажмите /start" });
+      return;
+    }
+    await ctx.answerCallbackQuery();
+
+    const [, action, value] = (ctx.callbackQuery.data ?? "").split(":");
+    const profile = await prisma.profile.findUnique({ where: { userId: linked.userId } });
+    if (!profile) {
+      await ctx.reply("Не удалось найти профиль. Нажмите /start ещё раз.");
+      return;
+    }
+
+    const doneKeyboard = () => new InlineKeyboard().webApp("Открыть Реплику", `${webUrl}/miniapp`);
+
+    try {
+      if (action === "restart") {
+        await prisma.profile.update({
+          where: { userId: linked.userId },
+          data: { onboardingCompletedAt: null, onboardingStep: "level", onboardingDraft: Prisma.DbNull },
+        });
+        await ctx.editMessageText(onboardingText("level", {}, "Настроим обучение за три шага."), {
+          reply_markup: onboardingKeyboard("level"),
+        });
+        return;
+      }
+
+      if (action === "skip") {
+        await finishOnboarding(linked.userId, {}, true);
+        await ctx.editMessageText("Готово! Можно начинать с базового плана — откройте Реплику.", {
+          reply_markup: doneKeyboard(),
+        });
+        return;
+      }
+
+      let patch: OnboardingDraft = {};
+      let nextStep: OnboardingStep = "level";
+
+      if (action === "level" && (LEVELS as readonly string[]).includes(value)) {
+        patch = { level: value };
+        nextStep = "goal";
+      } else if (action === "goal") {
+        const goal = GOALS[Number(value)];
+        if (!goal) return;
+        patch = { goal };
+        nextStep = "minutes";
+      } else if (action === "minutes") {
+        const minutes = MINUTES[Number(value)];
+        if (minutes === undefined) return;
+        await finishOnboarding(linked.userId, { studyMinutesPerDay: minutes });
+        await ctx.editMessageText(
+          `Готово! Уровень и цель сохранены, занимаемся по ${minutes} мин в день. Откройте Реплику.`,
+          { reply_markup: doneKeyboard() },
+        );
+        return;
+      } else {
+        return;
+      }
+
+      const draft = { ...readDraft(profile.onboardingDraft), ...patch };
+      await prisma.profile.update({
+        where: { userId: linked.userId },
+        data: { onboardingDraft: draft as any, onboardingStep: nextStep },
+      });
+      await ctx.editMessageText(onboardingText(nextStep, draft), { reply_markup: onboardingKeyboard(nextStep) });
+    } catch (e) {
+      console.error("onboarding callback error", e);
+      await ctx.reply("Не удалось сохранить выбор. Попробуйте /onboarding ещё раз.");
+    }
+  });
+
   bot.on("pre_checkout_query", async (ctx) => {
     try {
       const payload = String(ctx.preCheckoutQuery.invoice_payload ?? "");
@@ -194,7 +392,9 @@ export function createBot(): Bot {
   });
 
   bot.on("message:text", async (ctx) => {
-    await ctx.reply("Используйте /start, /lesson, /progress или /subscribe. Для обучения откройте Mini App.");
+    await ctx.reply(
+      "Используйте /start, /onboarding, /lesson, /progress или /subscribe. Для обучения откройте Mini App.",
+    );
   });
 
   bot.catch((err) => console.error("bot error", err));

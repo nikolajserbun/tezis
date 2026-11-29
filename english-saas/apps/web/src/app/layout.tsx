@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Nunito, Unbounded } from "next/font/google";
 import "./globals.css";
 import "../styles/play.css";
+import { SessionRefresher } from "@/components/SessionRefresher";
 
 const display = Unbounded({ subsets: ["latin", "cyrillic"], variable: "--font-concept-display", display: "swap" });
 const playful = Nunito({ subsets: ["latin", "cyrillic"], variable: "--font-concept-play", display: "swap" });
@@ -14,7 +15,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ru">
-      <body className={`${display.variable} ${playful.variable}`}>{children}</body>
+      <body className={`${display.variable} ${playful.variable}`}>
+        <SessionRefresher />
+        {children}
+      </body>
     </html>
   );
 }

@@ -7,3 +7,4 @@ export * from "./speech/provider";
 export * from "./speech/gemini";
 export * from "./telegram/init-data";
 export * from "./telegram/widget";
+export * from "./telegram/login-link";

@@ -474,6 +474,13 @@
 .app-play-auto-mascot { width: 88px; height: 88px; animation: conceptBounce 2.4s ease-in-out infinite; }
 .app-play-auto h2 { margin: 14px 0 4px; font-size: 24px; font-weight: 900; }
 .app-play-auto p { color: #8c82ab; font-size: 13px; font-weight: 700; }
+.app-play-onboarding { display: flex; flex-direction: column; }
+.app-play-onb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.app-play-onb-choice { padding: 15px 12px; border: 2px solid #eee7fb; border-radius: 18px; background: #fff; color: #2b2450; font-size: 15px; font-weight: 900; cursor: pointer; transition: transform .12s ease, border-color .12s ease; }
+.app-play-onb-choice:hover { border-color: #21b98f; transform: translateY(-2px); }
+.app-play-onb-choice:active { transform: translateY(1px); }
+.app-play-onb-skip { margin-top: 18px; padding: 12px; border: 0; background: transparent; color: #8077a1; font-size: 13px; font-weight: 800; cursor: pointer; }
+.app-play-onb-skip:disabled { opacity: .5; cursor: not-allowed; }
 .app-play-goal { margin-top: 22px; display: flex; align-items: center; gap: 12px; padding: 16px; border-radius: 20px; background: #fff4d4; border: 2px solid #ffe6a3; }
 .app-play-goal-icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; background: #fff; font-size: 20px; }
 .app-play-goal strong { display: block; font-size: 14px; font-weight: 900; }

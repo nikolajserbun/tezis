@@ -25,6 +25,14 @@ function displayName(tg: TelegramIdentity, fallback?: string | null) {
   return [tg.first_name, tg.last_name].filter(Boolean).join(" ") || fallback || `tg_${tg.id}`;
 }
 
+/** Mirrors Tezis: OWNER_TG_ID is promoted to OWNER on first authenticated login. */
+function roleForTelegramUser(tg: TelegramIdentity) {
+  const raw = process.env.OWNER_TG_ID;
+  if (!raw) return null;
+  const ownerId = Number(raw);
+  return Number.isSafeInteger(ownerId) && ownerId === tg.id ? ("OWNER" as const) : null;
+}
+
 function accountData(tg: TelegramIdentity) {
   return {
     telegramId: BigInt(tg.id),
@@ -53,8 +61,12 @@ export async function ensureTelegramUser(tg: TelegramIdentity) {
     // Keep a name the user may have changed in the profile; only fill it in
     // when it was missing (e.g. an older account created without TG data).
     const name = existing.user.name || displayName(tg);
+    const promotedRole = roleForTelegramUser(tg);
     await prisma.$transaction([
-      prisma.user.update({ where: { id: existing.userId }, data: { name } }),
+      prisma.user.update({
+        where: { id: existing.userId },
+        data: { name, ...(promotedRole ? { role: promotedRole } : {}) },
+      }),
       prisma.telegramAccount.update({ where: { telegramId }, data: accountData(tg) }),
     ]);
     return prisma.user.findUnique({ where: { id: existing.userId }, include: { profile: true } });
@@ -65,7 +77,7 @@ export async function ensureTelegramUser(tg: TelegramIdentity) {
       const user = await tx.user.create({
         data: {
           name: displayName(tg),
-          role: "STUDENT",
+          role: roleForTelegramUser(tg) ?? "STUDENT",
           status: "ACTIVE",
           profile: { create: {} },
           streak: { create: {} },

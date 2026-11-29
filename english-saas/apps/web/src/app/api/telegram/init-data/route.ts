@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifyTelegramInitData } from "@english-saas/integrations";
 import { ensureTelegramUser } from "@/lib/db";
-import { createSessionForUser } from "@/lib/auth";
+import { createSessionForUser, setSessionCookies } from "@/lib/auth";
 
 export async function POST(request: Request) {
   try {
@@ -17,14 +17,20 @@ export async function POST(request: Request) {
     }
 
     const session = await createSessionForUser(user.id);
-    const res = NextResponse.json({ ok: true, user: { id: user.id, name: user.name, role: user.role } });
-    res.cookies.set("es_session", session.token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      expires: session.expiresAt,
-      path: "/",
+    const res = NextResponse.json({
+      ok: true,
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        onboardingCompleted: Boolean(user.profile?.onboardingCompletedAt),
+        level: user.profile?.level ?? "A1",
+        goal: user.profile?.goal ?? null,
+        studyMinutesPerDay: user.profile?.studyMinutesPerDay ?? 15,
+      },
     });
+    setSessionCookies(res, session);
     return res;
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Invalid initData" }, { status: 401 });

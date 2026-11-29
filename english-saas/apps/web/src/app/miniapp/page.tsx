@@ -92,7 +92,16 @@ export default async function MiniAppPage() {
       </div>
       <div className="play-mini-shell">
         <MiniAppClient
-          initialUser={user ? { id: user.id, name: user.name, email: user.email, role: user.role } : null}
+          initialUser={user ? {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            role: user.role,
+            onboardingCompleted: Boolean(user.profile?.onboardingCompletedAt),
+            level: user.profile?.level ?? "A1",
+            goal: user.profile?.goal ?? null,
+            studyMinutesPerDay: user.profile?.studyMinutesPerDay ?? 15,
+          } : null}
           lessonHref={lesson ? `/app/lessons/${lesson.id}` : "/app"}
           lessonTitle={lesson?.title ?? "Первый урок"}
           completedTree={completedTree}

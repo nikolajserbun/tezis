@@ -1,13 +1,24 @@
-import { loginAction } from "@/lib/actions";
+import { redirect } from "next/navigation";
+import { getCurrentUser, requireAdminRole } from "@/lib/auth";
 import { safeNext } from "@/lib/safe-next";
 import { Mascot } from "@/components/Mascot";
 import { PlayHeader } from "@/components/PlayHeader";
 import { PlayFooter } from "@/components/PlayFooter";
 import { TelegramLoginButton } from "@/components/TelegramLoginButton";
+import { AdminLinkLogin } from "@/components/AdminLinkLogin";
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; token?: string }> }) {
   const sp = await searchParams;
   const next = safeNext(sp.next, "/app");
+  const token = sp.token ?? "";
+  const bot = process.env.TELEGRAM_BOT_USERNAME?.replace(/^@/, "") ?? "";
+
+  // A valid refresh cookie can restore the session after the access cookie
+  // expires; SessionRefresher triggers router.refresh(), which lands here.
+  const current = token ? null : await getCurrentUser();
+  if (current) {
+    redirect(safeNext(sp.next, requireAdminRole(current.role) ? "/admin" : "/app") as any);
+  }
 
   return (
     <main className="play" id="top">
@@ -19,16 +30,23 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               <div><span>С возвращением</span><h1>Вход</h1></div>
               <Mascot mood="cheer" className="app-play-hello-mascot" />
             </div>
-            <p className="play-art-label">Войдите через Telegram или по email.</p>
-            <TelegramLoginButton next={next} label="Быстрый вход через Telegram" />
-            <div className="play-art-label">или по email</div>
-            <form action={async (formData) => { "use server"; await loginAction(null, formData); }} className="play-form">
-              <input type="hidden" name="next" value={next} />
-              <label className="play-field">Email<input name="email" type="email" required className="play-input" /></label>
-              <label className="play-field">Пароль<input name="password" type="password" required className="play-input" /></label>
-              <button type="submit" className="play-btn play-btn--primary">Войти</button>
-            </form>
-            <p className="play-art-label">Нет аккаунта? <a href="/register" className="play-link">Зарегистрироваться</a></p>
+
+            {token ? (
+              <AdminLinkLogin token={token} />
+            ) : (
+              <>
+                <p className="play-art-label">Вход через Telegram — пароль не нужен.</p>
+                <TelegramLoginButton next={next} label="Быстрый вход через Telegram" />
+                {bot && (
+                  <p className="play-art-label">
+                    Или <a href={`https://t.me/${bot}`} className="play-link" target="_blank" rel="noreferrer">откройте бота</a> и нажмите /start.
+                  </p>
+                )}
+                {next.startsWith("/admin") && (
+                  <p className="play-form-note">Для входа в админку отправьте боту команду /login — он пришлёт ссылку.</p>
+                )}
+              </>
+            )}
           </div>
           <div className="play-lesson-side">
             <Mascot mood="happy" className="play-lesson-mascot" />

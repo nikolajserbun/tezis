@@ -2,10 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { prisma } from "./db";
-import { clearSession, createSession, getCurrentUser, hashPassword, requireAdminRole, verifyPassword } from "./auth";
-import { loginSchema, registerSchema, courseSchema, moduleSchema, lessonSchema } from "./validators";
-import { exercisePayloadSchema, Role } from "@english-saas/shared";
-import { safeNext } from "./safe-next";
+import { clearSession, getCurrentUser, requireAdminRole } from "./auth";
+import { courseSchema, moduleSchema, lessonSchema } from "./validators";
+import { exercisePayloadSchema } from "@english-saas/shared";
 
 function formString(form: FormData, key: string) {
   const v = form.get(key);
@@ -13,43 +12,6 @@ function formString(form: FormData, key: string) {
 }
 function formBool(form: FormData, key: string) {
   return form.get(key) === "on" || form.get(key) === "true";
-}
-
-export async function registerAction(_: unknown, formData: FormData) {
-  const parsed = registerSchema.safeParse({
-    name: formString(formData, "name"),
-    email: formString(formData, "email").toLowerCase(),
-    password: formString(formData, "password"),
-  });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Ошибка валидации" };
-  const existing = await prisma.user.findUnique({ where: { email: parsed.data.email } });
-  if (existing) return { error: "Email уже зарегистрирован" };
-  const user = await prisma.user.create({
-    data: {
-      name: parsed.data.name,
-      email: parsed.data.email,
-      passwordHash: await hashPassword(parsed.data.password),
-      role: Role.STUDENT,
-      profile: { create: {} },
-      streak: { create: {} },
-    },
-  });
-  await createSession(user.id);
-  redirect(safeNext(formString(formData, "next"), "/app") as any);
-}
-
-export async function loginAction(_: unknown, formData: FormData) {
-  const parsed = loginSchema.safeParse({
-    email: formString(formData, "email").toLowerCase(),
-    password: formString(formData, "password"),
-  });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Ошибка валидации" };
-  const user = await prisma.user.findUnique({ where: { email: parsed.data.email } });
-  if (!user?.passwordHash) return { error: "Неверный email или пароль" };
-  const ok = await verifyPassword(parsed.data.password, user.passwordHash);
-  if (!ok) return { error: "Неверный email или пароль" };
-  await createSession(user.id);
-  redirect(safeNext(formString(formData, "next"), requireAdminRole(user.role) ? "/admin" : "/app") as any);
 }
 
 export async function logoutAction() {

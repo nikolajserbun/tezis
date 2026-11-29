@@ -6,8 +6,17 @@ import { Mascot } from "@/components/Mascot";
 import { TelegramLoginWidget } from "@/components/TelegramLoginWidget";
 import type { CompletedCourse } from "./page";
 
-type MiniUser = { id: string; name: string | null; email: string | null; role: string };
-type Tab = "login" | "lesson" | "progress" | "completed";
+type MiniUser = {
+  id: string;
+  name: string | null;
+  email: string | null;
+  role: string;
+  onboardingCompleted: boolean;
+  level: string;
+  goal: string | null;
+  studyMinutesPerDay: number;
+};
+type Tab = "login" | "onboarding" | "lesson" | "progress" | "completed";
 type TelegramState = "checking" | "available" | "unavailable";
 type AutoAuthState = "checking" | "loading" | "idle" | "error";
 
@@ -20,6 +29,10 @@ type Props = {
   telegramAuthUrl: string;
 };
 
+const LEVELS = ["A1", "A2", "B1", "B2", "C1"] as const;
+const GOALS = ["Путешествия", "Работа", "Экзамен", "Разговор"] as const;
+const MINUTES = [10, 15, 20, 30] as const;
+
 export function MiniAppClient({
   initialUser,
   lessonHref,
@@ -30,19 +43,35 @@ export function MiniAppClient({
 }: Props) {
   const router = useRouter();
   const [user, setUser] = useState<MiniUser | null>(initialUser);
-  const [tab, setTab] = useState<Tab>(initialUser ? "lesson" : "login");
+  const [tab, setTab] = useState<Tab>(initialUser ? (initialUser.onboardingCompleted ? "lesson" : "onboarding") : "login");
   const [telegram, setTelegram] = useState<TelegramState>("checking");
   const [autoAuth, setAutoAuth] = useState<AutoAuthState>(initialUser ? "idle" : "checking");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const autoAuthStarted = useRef(false);
+
+  const [onboardingStep, setOnboardingStep] = useState(0);
+  const [level, setLevel] = useState<string>(initialUser?.level ?? "A1");
+  const [goal, setGoal] = useState<string>(initialUser?.goal ?? "");
+  const [minutes, setMinutes] = useState<number>(initialUser?.studyMinutesPerDay ?? 15);
 
   const completedCount = completedTree.reduce(
     (sum, course) => sum + course.modules.reduce((total, module) => total + module.lessons.length, 0),
     0,
   );
+
+  const applyUser = useCallback((next: Partial<MiniUser> & { id: string }) => {
+    setUser((prev) => ({
+      id: next.id,
+      name: next.name ?? prev?.name ?? null,
+      email: next.email ?? prev?.email ?? null,
+      role: next.role ?? prev?.role ?? "STUDENT",
+      onboardingCompleted: next.onboardingCompleted ?? prev?.onboardingCompleted ?? true,
+      level: next.level ?? prev?.level ?? "A1",
+      goal: next.goal ?? prev?.goal ?? null,
+      studyMinutesPerDay: next.studyMinutesPerDay ?? prev?.studyMinutesPerDay ?? 15,
+    }));
+  }, []);
 
   const authenticateWithInitData = useCallback(async (initData: string) => {
     setBusy(true);
@@ -56,13 +85,8 @@ export function MiniAppClient({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Не удалось войти через Telegram");
-      setUser({
-        id: String(data.user?.id ?? ""),
-        name: data.user?.name ?? null,
-        email: null,
-        role: data.user?.role ?? "STUDENT",
-      });
-      setTab("lesson");
+      applyUser({ ...data.user, id: String(data.user?.id ?? "") });
+      setTab(data.user?.onboardingCompleted ? "lesson" : "onboarding");
       setAutoAuth("idle");
       router.refresh();
     } catch (e) {
@@ -71,7 +95,7 @@ export function MiniAppClient({
     } finally {
       setBusy(false);
     }
-  }, [router]);
+  }, [applyUser, router]);
 
   useEffect(() => {
     const tg = (window as any).Telegram?.WebApp;
@@ -95,21 +119,41 @@ export function MiniAppClient({
 
   useEffect(() => {
     if (initialUser) {
-      setUser(initialUser);
-      setTab("lesson");
+      applyUser(initialUser);
+      setTab(initialUser.onboardingCompleted ? "lesson" : "onboarding");
       setAutoAuth("idle");
     }
-  }, [initialUser]);
+  }, [initialUser, applyUser]);
 
-  const finishLogin = (next: any) => {
-    setUser({
-      id: String(next?.id ?? ""),
-      name: next?.name ?? null,
-      email: next?.email ?? null,
-      role: next?.role ?? "STUDENT",
-    });
+  const finishOnboarding = async (skip = false) => {
+    setBusy(true);
     setError("");
-    setTab("lesson");
+    try {
+      const res = await fetch("/api/onboarding", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(skip ? { skip: true } : { level, goal, studyMinutesPerDay: minutes }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Не удалось сохранить настройки");
+      setUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              onboardingCompleted: true,
+              level: data.profile?.level ?? level,
+              goal: data.profile?.goal ?? goal,
+              studyMinutesPerDay: data.profile?.studyMinutesPerDay ?? minutes,
+            }
+          : prev,
+      );
+      setTab("lesson");
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не удалось сохранить настройки");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const loginWithTelegram = async () => {
@@ -119,27 +163,6 @@ export function MiniAppClient({
       return;
     }
     await authenticateWithInitData(initData);
-  };
-
-  const loginWithPassword = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Не удалось войти");
-      finishLogin(data.user);
-      router.refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось войти");
-    } finally {
-      setBusy(false);
-    }
   };
 
   const statusText = user ? "В аккаунте" : "Вход";
@@ -169,54 +192,79 @@ export function MiniAppClient({
             <div><span>{autoAuth === "error" ? "Не вышло автоматически" : "Сначала вход"}</span><h2>Войдите в аккаунт</h2></div>
             <Mascot mood="cheer" className="app-play-hello-mascot" />
           </div>
-          <p className="app-play-hint app-play-hint--left">После входа сразу откроется урок.</p>
+          <p className="app-play-hint app-play-hint--left">Аккаунт создаётся автоматически, пароль не нужен.</p>
 
           {telegram === "available" ? (
             <button type="button" onClick={loginWithTelegram} className="app-play-primary" disabled={busy}>
               {busy ? "Входим..." : autoAuth === "error" ? "Повторить вход через Telegram" : "Войти через Telegram"}
             </button>
           ) : telegram === "unavailable" && botUsername ? (
-            <TelegramLoginWidget
-              bot={botUsername}
-              authUrl={telegramAuthUrl}
-              label="Войти или зарегистрироваться через Telegram"
-            />
+            <>
+              <a href={`https://t.me/${botUsername}`} className="app-play-primary" target="_blank" rel="noreferrer">
+                Открыть бота и нажать /start
+              </a>
+              <p className="app-play-hint">После /start вернитесь сюда через кнопку Mini App.</p>
+              <TelegramLoginWidget
+                bot={botUsername}
+                authUrl={telegramAuthUrl}
+                label="Войти или зарегистрироваться через Telegram"
+              />
+            </>
           ) : null}
+          {error && <div className="play-form-error">{error}</div>}
+        </section>
+      )}
 
-          <div className="app-play-login-card">
-            <form onSubmit={loginWithPassword} className="play-form">
-              <label className="play-field">Email
-                <input
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  className="play-input"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </label>
-              <label className="play-field">Пароль
-                <input
-                  name="password"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  className="play-input"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </label>
-              {error && <div className="play-form-error">{error}</div>}
-              <button type="submit" className="play-btn play-btn--primary" disabled={busy}>
-                {busy ? "Входим..." : "Войти"}
-              </button>
-            </form>
+      {tab === "onboarding" && (
+        <section className="app-play-screen app-play-onboarding">
+          <div className="app-play-hello">
+            <div><span>Шаг {onboardingStep + 1} из 3</span><h2>Настроим обучение</h2></div>
+            <Mascot mood="cheer" className="app-play-hello-mascot" />
           </div>
 
-          <p className="app-play-hint">
-            Нет аккаунта? <a href="/register" className="play-link">Зарегистрироваться</a>
-          </p>
+          {onboardingStep === 0 && (
+            <>
+              <p className="app-play-hint app-play-hint--left">С какого уровня начнём?</p>
+              <div className="app-play-onb-grid">
+                {LEVELS.map((item) => (
+                  <button key={item} type="button" className="app-play-onb-choice" onClick={() => { setLevel(item); setOnboardingStep(1); }}>
+                    {item}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          {onboardingStep === 1 && (
+            <>
+              <p className="app-play-hint app-play-hint--left">Зачем вам английский?</p>
+              <div className="app-play-onb-grid">
+                {GOALS.map((item) => (
+                  <button key={item} type="button" className="app-play-onb-choice" onClick={() => { setGoal(item); setOnboardingStep(2); }}>
+                    {item}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          {onboardingStep === 2 && (
+            <>
+              <p className="app-play-hint app-play-hint--left">Сколько минут в день занимаемся?</p>
+              <div className="app-play-onb-grid">
+                {MINUTES.map((item) => (
+                  <button key={item} type="button" className="app-play-onb-choice" onClick={() => { setMinutes(item); void finishOnboarding(); }}>
+                    {item} мин
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          <button type="button" className="app-play-onb-skip" onClick={() => void finishOnboarding(true)} disabled={busy}>
+            Пропустить и начать уроки
+          </button>
+          {error && <div className="play-form-error">{error}</div>}
         </section>
       )}
 
@@ -251,9 +299,9 @@ export function MiniAppClient({
             <small>Статистика хранится в вашем аккаунте</small>
           </div>
           <div className="app-play-skill">
-            <span>⚡ Уровень <b>A2 · XP</b></span>
+            <span>⚡ Уровень <b>{user?.level ?? "A1"} · {user?.studyMinutesPerDay ?? 15} мин/день</b></span>
             <i><em style={{ width: "40%" }} /></i>
-            <small>Откройте кабинет, чтобы увидеть баллы</small>
+            <small>{user?.goal ? `Цель: ${user.goal}` : "Цель не выбрана"}</small>
           </div>
 
           <button type="button" className="app-play-tree-link" onClick={() => setTab("completed")}>
@@ -315,7 +363,7 @@ export function MiniAppClient({
         </section>
       )}
 
-      {user && (
+      {user && tab !== "onboarding" && (
         <nav className="app-play-tabs" aria-label="Разделы Mini App">
           <button type="button" className={tab === "lesson" ? "is-active" : ""} onClick={() => setTab("lesson")} aria-current={tab === "lesson" ? "page" : undefined}>
             <span aria-hidden="true">▷</span>Урок
