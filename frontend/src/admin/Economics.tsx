@@ -56,11 +56,11 @@ export default function EconomicsSection() {
               />
               <StatCard
                 label="Выручка за Neuron"
-                value={money(Math.round(data.revenue_per_neuron * 100))}
+                value={money(Math.round(data.revenue_per_neuron))}
               />
               <StatCard
                 label="Себестоимость Neuron"
-                value={money(Math.round(data.cost_per_neuron * 100))}
+                value={money(Math.round(data.cost_per_neuron))}
               />
               <StatCard label="Возвраты" value={compactMoney(data.refunds_minor)} />
               <StatCard label="Прочие расходы" value={compactMoney(data.expenses_minor)} />
