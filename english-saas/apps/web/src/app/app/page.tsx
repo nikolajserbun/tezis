@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { logoutAction } from "@/lib/actions";
 import { getLessonPath } from "@/lib/lesson-path";
+import { getUsageSummary } from "@/lib/billing";
 import { Mascot } from "@/components/Mascot";
 import { PlayHeader } from "@/components/PlayHeader";
 import { PlayFooter } from "@/components/PlayFooter";
@@ -12,9 +13,10 @@ export default async function LearnerDashboardPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const [{ steps, current }, streakRow] = await Promise.all([
+  const [{ steps, current }, streakRow, usage] = await Promise.all([
     getLessonPath(user.id),
     prisma.streak.findUnique({ where: { userId: user.id } }),
+    getUsageSummary(user.id),
   ]);
   const completedCount = steps.filter((step) => step.status === "COMPLETED").length;
   const skippedCount = steps.filter((step) => step.status === "SKIPPED").length;
@@ -30,6 +32,7 @@ export default async function LearnerDashboardPage() {
         ]}
         actions={
           <>
+            <a href="/miniapp?tab=chat" className="play-nav-login">AI-чат</a>
             <a href="/app/profile" className="play-nav-login">Профиль</a>
             <form action={logoutAction}><button type="submit" className="play-nav-cta">Выйти</button></form>
           </>
@@ -64,6 +67,14 @@ export default async function LearnerDashboardPage() {
           <span className="play-benefit-icon">🔥</span>
           <h3>Серия</h3>
           <p><b>{streak} дней</b> подряд. Возвращайтесь каждый день, чтобы не сбить серию.</p>
+        </div>
+        <div className="play-benefit">
+          <span className="play-benefit-icon">★</span>
+          <h3>Лимиты на сегодня</h3>
+          <p>
+            Уроков: <b>{usage.lessonsLimit === null ? "безлимит" : `${usage.lessonsUsed} / ${usage.lessonsLimit}`}</b>
+            <br />Нейронов: <b>{usage.neuronsUsed.toFixed(1)} / {usage.neuronsLimit}</b>
+          </p>
         </div>
       </section>
 

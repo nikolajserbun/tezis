@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { Bot, InlineKeyboard } from "grammy";
 import { ensureTelegramUser, prisma } from "@english-saas/db";
 import { createLoginLinkToken } from "@english-saas/integrations";
+import { starsForRubles } from "@english-saas/shared";
 
 function hashToken(value: string) {
   return crypto.createHash("sha256").update(value).digest("hex");
@@ -21,12 +22,52 @@ export function createBot(): Bot {
   const webUrl = process.env.WEB_URL ?? "http://localhost:3000";
   const bot = new Bot(token);
   const STAR_PRICES: Record<string, number> = {
-    START: Number(process.env.STARS_START_PRICE ?? 100),
-    PRO: Number(process.env.STARS_PRO_PRICE ?? 250),
+    START: starsForRubles(249),
+    PRO: starsForRubles(999),
+  };
+  const PLAN_LIMITS: Record<string, { lessonsPerDay: number | null; neuronsPerDay: number }> = {
+    FREE: { lessonsPerDay: 1, neuronsPerDay: 0 },
+    START: { lessonsPerDay: 3, neuronsPerDay: 500 },
+    PRO: { lessonsPerDay: null, neuronsPerDay: 1500 },
   };
 
+  function moscowDay(): Date {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Europe/Moscow",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date());
+    const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+    return new Date(`${get("year")}-${get("month")}-${get("day")}T00:00:00.000Z`);
+  }
+
+  async function getUsage(userId: string) {
+    const entitlements = await prisma.entitlement.findMany({
+      where: { userId, status: "ACTIVE", startsAt: { lte: new Date() }, OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }] },
+      select: { code: true },
+    });
+    const codes = entitlements.map((e) => e.code);
+    const planCode = codes.includes("PRO") ? "PRO" : codes.includes("START") ? "START" : "FREE";
+    const limits = PLAN_LIMITS[planCode] ?? PLAN_LIMITS.FREE;
+    const day = moscowDay();
+    const [lessons, neurons] = await Promise.all([
+      prisma.dailyUsage.aggregate({ where: { userId, day, feature: "LESSON_COMPLETED" }, _sum: { amount: true } }),
+      prisma.dailyUsage.aggregate({ where: { userId, day, feature: "AI_NEURONS" }, _sum: { amount: true } }),
+    ]);
+    const lessonsUsed = lessons._sum.amount ?? 0;
+    const neuronsUsed = neurons._sum.amount ?? 0;
+    return { planCode, limits, lessonsUsed, neuronsUsed };
+  }
+
+  async function usageText(userId: string) {
+    const { planCode, limits, lessonsUsed, neuronsUsed } = await getUsage(userId);
+    const lessonsPart = limits.lessonsPerDay === null ? "безлимит" : `${lessonsUsed} / ${limits.lessonsPerDay}`;
+    return `Тариф: ${planCode}\nУроков сегодня: ${lessonsPart}\nНейронов сегодня: ${neuronsUsed.toFixed(1)} / ${limits.neuronsPerDay}`;
+  }
+
   function welcomeText() {
-    return "Добро пожаловать в Реплику! Аккаунт уже создан — выбирайте, что хотите сделать.";
+    return "Добро пожаловать в Реплику! Аккаунт уже создан — выбирайте, что хотите сделать. Лимиты считаются по Москве: FREE — 1 урок/день, START — 3 урока и 500 нейронов, PRO — безлимит уроков и 1500 нейронов.";
   }
 
   function mainMenuKeyboard() {
@@ -44,12 +85,17 @@ export function createBot(): Bot {
 
   function subscribeKeyboard() {
     return new InlineKeyboard()
-      .text("START", "buy:START").text("PRO", "buy:PRO").row()
+      .text(`START — 249 ₽ / ${STAR_PRICES.START} ⭐`, "buy:START").row()
+      .text(`PRO — 999 ₽ / ${STAR_PRICES.PRO} ⭐`, "buy:PRO").row()
       .url("Оплатить на сайте", `${webUrl}/app/billing`).row()
       .text("В меню", "menu:home");
   }
 
   async function nextLessonText(userId: string) {
+    const usage = await getUsage(userId);
+    if (usage.limits.lessonsPerDay !== null && usage.lessonsUsed >= usage.limits.lessonsPerDay) {
+      return `Лимит уроков на сегодня исчерпан. Продолжите завтра в 00:00 по Москве или откройте тариф: ${webUrl}/app/billing`;
+    }
     const progress = await prisma.lessonProgress.findMany({
       where: { userId, status: { in: ["COMPLETED", "SKIPPED"] } },
       select: { lessonId: true },
@@ -64,12 +110,13 @@ export function createBot(): Bot {
   }
 
   async function progressText(userId: string) {
-    const [completed, skipped, streak] = await Promise.all([
+    const [completed, skipped, streak, usage] = await Promise.all([
       prisma.lessonProgress.count({ where: { userId, status: "COMPLETED" } }),
       prisma.lessonProgress.count({ where: { userId, status: "SKIPPED" } }),
       prisma.streak.findUnique({ where: { userId } }),
+      usageText(userId),
     ]);
-    return `Прогресс: ${completed} уроков завершено, ${skipped} пропущено\nСтрик: ${streak?.current ?? 0} дней\nКабинет: ${webUrl}/app`;
+    return `Прогресс: ${completed} уроков завершено, ${skipped} пропущено\nСтрик: ${streak?.current ?? 0} дней\n${usage}\nКабинет: ${webUrl}/app`;
   }
 
   function isAdminRole(role: string) {
@@ -188,7 +235,7 @@ export function createBot(): Bot {
   bot.command("subscribe", async (ctx) => {
     const linked = ctx.from ? await findLinkedUser(ctx.from.id) : null;
     if (!linked) return await ctx.reply("Нажмите /start, чтобы создать аккаунт и открыть Реплику.");
-    await ctx.reply("Выберите тариф для оплаты Telegram Stars:", { reply_markup: subscribeKeyboard() });
+    await ctx.reply(`Выберите тариф для оплаты Telegram Stars. Курс: 1 ⭐ = 1,3 ₽. START — 249 ₽ (${STAR_PRICES.START} ⭐), PRO — 999 ₽ (${STAR_PRICES.PRO} ⭐).`, { reply_markup: subscribeKeyboard() });
   });
 
   bot.callbackQuery(/^buy:(START|PRO)$/, async (ctx) => {
@@ -197,7 +244,8 @@ export function createBot(): Bot {
     if (!linked) { await ctx.answerCallbackQuery({ text: "Сначала нажмите /start" }); return; }
     const plan = await prisma.plan.findUnique({ where: { code: planCode } });
     if (!plan) { await ctx.answerCallbackQuery({ text: "Тариф не найден" }); return; }
-    const stars = STAR_PRICES[planCode] ?? 100;
+    const stars = STAR_PRICES[planCode] ?? starsForRubles(plan.priceMinor / 100);
+    const rubles = Math.round(plan.priceMinor / 100);
     const payload = `plan:${planCode}:user:${linked.userId}:ts:${Date.now()}`;
     const payment = await prisma.payment.create({
       data: {
@@ -206,12 +254,12 @@ export function createBot(): Bot {
         amountMinor: stars,
         currency: "XTR",
         status: "PENDING",
-        description: `Подписка ${plan.name} (Telegram Stars)`,
+        description: `Подписка ${plan.name}: ${rubles} ₽ ≈ ${stars} ⭐`,
         metadata: { planCode, stars, invoicePayload: payload },
       },
     });
     await ctx.answerCallbackQuery();
-    await ctx.api.sendInvoice(ctx.from.id, `Подписка ${plan.name}`, `Доступ к тарифу ${plan.name} в Реплика`, payload, "XTR", [{ label: plan.name, amount: stars }], {
+    await ctx.api.sendInvoice(ctx.from.id, `Подписка ${plan.name}`, `${rubles} ₽ ≈ ${stars} ⭐ · курс 1 ⭐ = 1,3 ₽`, payload, "XTR", [{ label: plan.name, amount: stars }], {
       provider_token: "",
     });
     await prisma.payment.update({ where: { id: payment.id }, data: { externalId: payload } }).catch(() => {});

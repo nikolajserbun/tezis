@@ -2,11 +2,16 @@ import "server-only";
 import { prisma } from "./db";
 import type { BillingProvider, PaymentStatus, Prisma } from "@prisma/client";
 
-export const PLAN_FEATURES: Record<string, { aiMessagesPerDay: number; speakingChecksPerDay: number; activeCourses: number }> = {
-  FREE: { aiMessagesPerDay: 10, speakingChecksPerDay: 1, activeCourses: 1 },
-  START: { aiMessagesPerDay: 50, speakingChecksPerDay: 10, activeCourses: 2 },
-  PRO: { aiMessagesPerDay: 200, speakingChecksPerDay: 50, activeCourses: 10 },
+export const PLAN_FEATURES: Record<string, { lessonsPerDay: number | null; neuronsPerDay: number }> = {
+  FREE: { lessonsPerDay: 1, neuronsPerDay: 0 },
+  START: { lessonsPerDay: 3, neuronsPerDay: 500 },
+  PRO: { lessonsPerDay: null, neuronsPerDay: 1500 },
 };
+
+export const USAGE_FEATURE = {
+  LESSON: "LESSON_COMPLETED",
+  NEURONS: "AI_NEURONS",
+} as const;
 
 export const COURSE_ACCESS: Record<string, "FREE" | "START" | "PRO"> = {
   A1: "FREE",
@@ -62,24 +67,122 @@ export async function assertMinPlan(userId: string, minCode: "START" | "PRO") {
   return plan;
 }
 
-export async function getDailyUsage(userId: string, feature: string) {
-  const since = new Date();
-  since.setHours(0, 0, 0, 0);
-  return prisma.aiUsageLedger.count({ where: { userId, feature, createdAt: { gte: since } } });
+/** Moscow calendar day, stored as a @db.Date value for daily usage rows. */
+export function moscowDay(): Date {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Moscow",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return new Date(`${get("year")}-${get("month")}-${get("day")}T00:00:00.000Z`);
 }
 
-export async function assertDailyQuota(userId: string, feature: "tutor_message" | "speech_check") {
+export function planLimits(planCode: string) {
+  return PLAN_FEATURES[planCode] ?? PLAN_FEATURES.FREE;
+}
+
+function quotaError(message: string, meta: Record<string, unknown>) {
+  return Object.assign(new Error(message), { status: 402, meta });
+}
+
+export async function getDailyUsage(userId: string, feature: string): Promise<number> {
+  const result = await prisma.dailyUsage.aggregate({
+    where: { userId, feature, day: moscowDay() },
+    _sum: { amount: true },
+  });
+  return result._sum.amount ?? 0;
+}
+
+export async function getUsageSummary(userId: string) {
   const planCode = await getUserPlanCode(userId);
-  const limits = PLAN_FEATURES[planCode] ?? PLAN_FEATURES.FREE;
-  const limit = feature === "tutor_message" ? limits.aiMessagesPerDay : limits.speakingChecksPerDay;
-  const used = await getDailyUsage(userId, feature);
+  const limits = planLimits(planCode);
+  const [lessonsUsed, neuronsUsed] = await Promise.all([
+    getDailyUsage(userId, USAGE_FEATURE.LESSON),
+    getDailyUsage(userId, USAGE_FEATURE.NEURONS),
+  ]);
+  return {
+    planCode,
+    lessonsUsed,
+    lessonsLimit: limits.lessonsPerDay,
+    lessonsLeft: limits.lessonsPerDay === null ? null : Math.max(limits.lessonsPerDay - lessonsUsed, 0),
+    neuronsUsed,
+    neuronsLimit: limits.neuronsPerDay,
+    neuronsLeft: Math.max(limits.neuronsPerDay - neuronsUsed, 0),
+  };
+}
+
+/** Charge one newly completed lesson. Skips and repeats do not call this. */
+export async function consumeLessonCompletion(userId: string) {
+  const planCode = await getUserPlanCode(userId);
+  const limit = planLimits(planCode).lessonsPerDay;
+  const day = moscowDay();
+
+  return prisma.$transaction(async (tx) => {
+    const row = await tx.dailyUsage.findUnique({ where: { userId_day_feature: { userId, day, feature: USAGE_FEATURE.LESSON } } });
+    const used = row?.amount ?? 0;
+    if (limit !== null && used >= limit) {
+      throw quotaError("Лимит уроков на сегодня исчерпан", { limit, used, planCode, feature: USAGE_FEATURE.LESSON });
+    }
+    await tx.dailyUsage.upsert({
+      where: { userId_day_feature: { userId, day, feature: USAGE_FEATURE.LESSON } },
+      create: { userId, day, feature: USAGE_FEATURE.LESSON, amount: 1 },
+      update: { amount: { increment: 1 } },
+    });
+    return { planCode, limit, used: used + 1 };
+  });
+}
+
+export async function checkNeuronQuota(userId: string) {
+  const planCode = await getUserPlanCode(userId);
+  const limit = planLimits(planCode).neuronsPerDay;
+  const used = await getDailyUsage(userId, USAGE_FEATURE.NEURONS);
   if (used >= limit) {
-    const err = new Error(feature === "tutor_message" ? "Лимит AI-сообщений на сегодня исчерпан" : "Лимит проверок речи на сегодня исчерпан");
-    (err as any).status = 402;
-    (err as any).meta = { limit, used, planCode, feature };
-    throw err;
+    throw quotaError(
+      limit === 0 ? "На бесплатном тарифе AI-чат недоступен. Оформите Stars-подписку." : "Лимит нейронов на сегодня исчерпан",
+      { limit, used, planCode, feature: USAGE_FEATURE.NEURONS },
+    );
   }
-  return { planCode, limit, used };
+  return { planCode, limit, used, left: Math.max(limit - used, 0) };
+}
+
+/** Charge actual Neurons used, never more than the remaining daily allowance. */
+export async function chargeNeurons(userId: string, amount: number) {
+  const planCode = await getUserPlanCode(userId);
+  const limit = planLimits(planCode).neuronsPerDay;
+  const day = moscowDay();
+  if (limit <= 0) {
+    throw quotaError("На бесплатном тарифе AI-чат недоступен. Оформите Stars-подписку.", { limit, used: 0, planCode, feature: USAGE_FEATURE.NEURONS });
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const row = await tx.dailyUsage.findUnique({ where: { userId_day_feature: { userId, day, feature: USAGE_FEATURE.NEURONS } } });
+    const used = row?.amount ?? 0;
+    const left = Math.max(limit - used, 0);
+    if (left <= 0) {
+      throw quotaError("Лимит нейронов на сегодня исчерпан", { limit, used, planCode, feature: USAGE_FEATURE.NEURONS });
+    }
+    const safeAmount = Number.isFinite(amount) && amount > 0 ? amount : 0;
+    const charged = Math.min(safeAmount, left);
+    if (charged > 0) {
+      await tx.dailyUsage.upsert({
+        where: { userId_day_feature: { userId, day, feature: USAGE_FEATURE.NEURONS } },
+        create: { userId, day, feature: USAGE_FEATURE.NEURONS, amount: charged },
+        update: { amount: { increment: charged } },
+      });
+    }
+    return { planCode, limit, used: used + charged, left: Math.max(left - charged, 0), charged };
+  });
+}
+
+/** Retained for the unused speech API so older imports keep compiling. */
+export async function assertDailyQuota(userId: string, feature: "tutor_message" | "speech_check") {
+  if (feature === "tutor_message") {
+    const quota = await checkNeuronQuota(userId);
+    return { planCode: quota.planCode, limit: quota.limit, used: quota.used };
+  }
+  throw quotaError("Проверка речи недоступна", { limit: 0, used: 0, feature });
 }
 
 export async function activateSubscriptionFromPayment(args: {

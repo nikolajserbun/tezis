@@ -17,16 +17,38 @@ export async function submitAnswerAction(formData: FormData) {
 
   const exercise = await prisma.exercise.findUnique({ where: { id: exerciseId }, include: { lesson: { include: { module: { select: { courseId: true } } } } } });
   if (!exercise) return;
-  const { assertCourseAccess } = await import("./billing");
+  const { assertCourseAccess, consumeLessonCompletion } = await import("./billing");
   await assertCourseAccess(user.id, exercise.lesson.module.courseId);
   const payload = parseExercisePayload(exercise.payload);
   const { isCorrect, score } = scoreExercise(payload, answer, exercise.points);
+
+  const lessonExercises = await prisma.exercise.findMany({ where: { lessonId }, select: { id: true, points: true } });
+  const existingAttempts = await prisma.exerciseAttempt.findMany({
+    where: { userId: user.id, exerciseId: { in: lessonExercises.map((e) => e.id) } },
+    orderBy: { createdAt: "desc" },
+  });
+  const bestBefore = new Map<string, number>();
+  for (const a of existingAttempts) if (!bestBefore.has(a.exerciseId)) bestBefore.set(a.exerciseId, a.score);
+  const previousProgress = await prisma.lessonProgress.findUnique({
+    where: { userId_lessonId: { userId: user.id, lessonId } },
+    select: { status: true },
+  });
+  const wouldComplete =
+    previousProgress?.status !== "COMPLETED" &&
+    lessonExercises.every((e) => e.id === exerciseId || bestBefore.has(e.id));
+
+  if (wouldComplete) {
+    try {
+      await consumeLessonCompletion(user.id);
+    } catch {
+      redirect(`/app/lessons/${lessonId}?limit=lesson`);
+    }
+  }
 
   await prisma.exerciseAttempt.create({
     data: { userId: user.id, exerciseId, answer: answer as any, isCorrect, score },
   });
 
-  const lessonExercises = await prisma.exercise.findMany({ where: { lessonId }, select: { id: true, points: true } });
   const attempts = await prisma.exerciseAttempt.findMany({
     where: { userId: user.id, exerciseId: { in: lessonExercises.map((e) => e.id) } },
     orderBy: { createdAt: "desc" },

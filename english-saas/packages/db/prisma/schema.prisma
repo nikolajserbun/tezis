@@ -130,6 +130,7 @@ model User {
   payments       Payment[]
   entitlements   Entitlement[]
   aiUsage        AiUsageLedger[]
+  dailyUsage     DailyUsage[]
   aiConversations AiConversation[]
   speechSubmissions SpeechSubmission[]
   notifications  Notification[]
@@ -460,6 +461,22 @@ model AiUsageLedger {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, feature, createdAt])
+}
+
+/// Daily counters with a Moscow-calendar day. Amount is Float because AI usage
+/// is measured in Neurons, not whole messages.
+model DailyUsage {
+  id        String   @id @default(cuid())
+  userId    String
+  day       DateTime @db.Date
+  feature   String
+  amount    Float    @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, day, feature])
+  @@index([feature, day])
 }
 
 model SpeechSubmission {

@@ -739,3 +739,71 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- AI chat (same play visual language) ---------- */
+.mini-chat-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.mini-chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 280px;
+  max-height: 48vh;
+  overflow-y: auto;
+  padding: 16px;
+  border: 2px solid #eee9f8;
+  border-radius: 22px;
+  background: #fff;
+}
+.mini-chat-row { display: flex; }
+.mini-chat-row.is-user { justify-content: flex-end; }
+.mini-chat-row.is-assistant { justify-content: flex-start; }
+.mini-chat-bubble {
+  max-width: 86%;
+  padding: 12px 16px;
+  border-radius: 18px;
+  background: #f5f1ff;
+  color: var(--p-ink);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.mini-chat-row.is-user .mini-chat-bubble {
+  background: var(--p-yellow);
+  border-bottom-right-radius: 6px;
+}
+.mini-chat-row.is-assistant .mini-chat-bubble {
+  border-bottom-left-radius: 6px;
+}
+.mini-chat-bubble.is-typing { color: #8c82ab; }
+.mini-chat-empty {
+  margin: auto;
+  color: #8c82ab;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+.mini-chat-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mini-chat-form .play-input {
+  min-height: 88px;
+  resize: vertical;
+}
+.mini-chat-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mini-chat-actions .play-btn { flex: 1; }
+@media (max-width: 720px) {
+  .mini-chat-log { max-height: 52vh; padding: 12px; }
+  .mini-chat-bubble { max-width: 92%; font-size: 13px; }
+}

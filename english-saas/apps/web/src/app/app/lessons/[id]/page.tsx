@@ -4,16 +4,23 @@ import { prisma } from "@/lib/db";
 import { ExerciseCard } from "@/components/ExerciseCard";
 import { submitAnswerAction } from "@/lib/submit-answer";
 import { skipLessonAction } from "@/lib/skip-lesson";
-import { getUserPlanCode, planRank, requiredPlanForLevel } from "@/lib/billing";
+import { getUserPlanCode, getUsageSummary, planRank, requiredPlanForLevel } from "@/lib/billing";
 import { LessonContent } from "@/components/LessonContent";
 import { Mascot } from "@/components/Mascot";
 import { PlayHeader } from "@/components/PlayHeader";
 import { PlayFooter } from "@/components/PlayFooter";
 
-export default async function LessonPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function LessonPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ limit?: string }>;
+}) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const { id } = await params;
+  const { limit } = await searchParams;
   const lesson = await prisma.lesson.findUnique({
     where: { id },
     include: { module: { include: { course: true } }, exercises: { orderBy: { order: "asc" }, include: { attempts: { where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 1 } } } },
@@ -23,12 +30,15 @@ export default async function LessonPage({ params }: { params: Promise<{ id: str
   const required = requiredPlanForLevel(lesson.module.course.level);
   const locked = planRank(planCode) < planRank(required);
   const progress = await prisma.lessonProgress.findUnique({ where: { userId_lessonId: { userId: user.id, lessonId: lesson.id } } });
+  const usage = await getUsageSummary(user.id);
+  const lessonLimitReached = usage.lessonsLimit !== null && usage.lessonsLeft === 0;
 
   return (
     <main className="play" id="top">
       <PlayHeader
         links={[
           { href: "/app", label: "Путь" },
+          { href: "/miniapp?tab=chat", label: "AI-чат" },
           { href: "/app/billing", label: "Тарифы" },
         ]}
         actions={<a href="/app" className="play-nav-cta">К кабинету</a>}
@@ -43,11 +53,20 @@ export default async function LessonPage({ params }: { params: Promise<{ id: str
           <Mascot mood={locked ? "oops" : "cheer"} className="app-play-hello-mascot" />
         </div>
         <p>{lesson.summary}</p>
+        {(limit === "lesson" || lessonLimitReached) && (
+          <div className="play-form-error" role="alert">
+            Лимит уроков на сегодня исчерпан. Повторите завтра в 00:00 по Москве или откройте тариф с большим лимитом. <a href="/app/billing">Тарифы</a>
+          </div>
+        )}
         <div className="play-art-card">
           <span className="play-art-label">Статус урока</span>
           <div className="play-list-item">
             <span>Прогресс: <b>{progress?.status ?? "NOT_STARTED"}</b></span>
             <small>Баллы: {progress?.score ?? 0} · План: {planCode}</small>
+            <small>
+              Уроков сегодня: <b>{usage.lessonsLimit === null ? "безлимит" : `${usage.lessonsUsed} / ${usage.lessonsLimit}`}</b>
+              {' · '}Нейронов: <b>{usage.neuronsUsed.toFixed(1)} / {usage.neuronsLimit}</b>
+            </small>
           </div>
           {!locked && (
             <form action={skipLessonAction} className="lesson-skip-form">

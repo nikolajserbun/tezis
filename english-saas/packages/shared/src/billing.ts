@@ -48,13 +48,23 @@ export const planSchema = z.object({
   interval: z.enum(["MONTH", "YEAR"]),
   features: z.array(z.string()),
   limits: z.object({
-    aiMessagesPerDay: z.number().int().nonnegative(),
-    speakingChecksPerDay: z.number().int().nonnegative(),
-    activeCourses: z.number().int().nonnegative(),
+    lessonsPerDay: z.number().int().nonnegative().nullable(),
+    neuronsPerDay: z.number().nonnegative(),
+    // Kept for backward compatibility with older admin payloads.
+    aiMessagesPerDay: z.number().int().nonnegative().optional(),
+    speakingChecksPerDay: z.number().int().nonnegative().optional(),
+    activeCourses: z.number().int().nonnegative().optional(),
   }),
 });
 
 export type Plan = z.infer<typeof planSchema>;
+
+export const RUB_PER_STAR = 1.3;
+
+/** Telegram Stars are whole units; round up so the rubлёвая цена is not undercharged. */
+export function starsForRubles(rubles: number): number {
+  return Math.ceil(rubles / RUB_PER_STAR);
+}
 
 export const webhookEventSchema = z.object({
   provider: z.enum(["YOOKASSA", "TELEGRAM_STARS", "MANUAL"]),

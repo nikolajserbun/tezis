@@ -1,13 +1,15 @@
 import { getCurrentUser } from "@/lib/auth";
 import { getLessonPath } from "@/lib/lesson-path";
+import { getUsageSummary } from "@/lib/billing";
 import { skipLessonAction } from "@/lib/skip-lesson";
 import { MiniAppClient } from "./miniapp-client";
 
-export default async function MiniAppPage() {
+export default async function MiniAppPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const user = await getCurrentUser();
-  const { steps, current } = user
-    ? await getLessonPath(user.id)
-    : { steps: [], current: null };
+  const { tab } = await searchParams;
+  const [{ steps, current }, usage] = user
+    ? await Promise.all([getLessonPath(user.id), getUsageSummary(user.id)])
+    : [{ steps: [], current: null }, null];
   const botUsername = process.env.TELEGRAM_BOT_USERNAME?.replace(/^@/, "") ?? "";
 
   return (
@@ -30,8 +32,10 @@ export default async function MiniAppPage() {
           } : null}
           lessonPath={steps}
           currentLesson={current}
+          usage={usage}
           skipLessonAction={skipLessonAction}
           botUsername={botUsername}
+          initialTab={tab}
         />
       </div>
     </main>

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getUserPlanCode } from "@/lib/billing";
+import { starsForRubles } from "@english-saas/shared";
 import { Mascot } from "@/components/Mascot";
 import { PlayHeader } from "@/components/PlayHeader";
 import { PlayFooter } from "@/components/PlayFooter";
@@ -32,25 +33,34 @@ export default async function BillingPage() {
 
       <section className="play-section wrap">
         <div className="play-plans">
-          {plans.map((plan) => (
-            <article key={plan.id} className={`play-plan ${plan.code === "PLUS" ? "play-plan--featured" : ""}`}>
-              {plan.code === "PLUS" && <span className="play-plan-badge">Лучший выбор</span>}
-              <h3>{plan.name}</h3>
-              <p className="play-plan-price">{plan.priceMinor === 0 ? "0 ₽" : `${Math.round(plan.priceMinor / 100)} ₽`}<small>/мес</small></p>
-              <p className="play-art-label">{plan.description}</p>
-              {plan.priceMinor > 0 ? (
-                <a
-                  href={`https://t.me/${process.env.TELEGRAM_BOT_USERNAME ?? "your_bot"}?start=subscribe_${plan.code}`}
-                  className="play-plan-btn play-plan-btn--bright"
-                >
-                  Оплатить Stars
-                </a>
-              ) : (
-                <div className="play-form-note">Активен по умолчанию</div>
-              )}
-              {plan.priceMinor > 0 && <div className="play-art-label">Откройте бота и используйте /subscribe. Без YooKassa.</div>}
-            </article>
-          ))}
+          {plans.map((plan) => {
+            const limits = plan.limits as { lessonsPerDay?: number | null; neuronsPerDay?: number };
+            const stars = plan.priceMinor > 0 ? starsForRubles(plan.priceMinor / 100) : 0;
+            return (
+              <article key={plan.id} className={`play-plan ${plan.code === "PRO" ? "play-plan--featured" : ""}`}>
+                {plan.code === "PRO" && <span className="play-plan-badge">Лучший выбор</span>}
+                <h3>{plan.name}</h3>
+                <p className="play-plan-price">{plan.priceMinor === 0 ? "0 ₽" : `${Math.round(plan.priceMinor / 100)} ₽`}<small>/мес</small></p>
+                {stars > 0 && <p className="play-art-label">{stars} ⭐/мес · курс 1 ⭐ = 1,3 ₽</p>}
+                <p className="play-art-label">{plan.description}</p>
+                <p className="play-art-label">
+                  Уроков: <b>{limits.lessonsPerDay === null ? "безлимит" : limits.lessonsPerDay ?? "—"} в день</b>
+                  {' · '}Нейронов: <b>{limits.neuronsPerDay ?? "—"} в день</b>
+                </p>
+                {plan.priceMinor > 0 ? (
+                  <a
+                    href={`https://t.me/${process.env.TELEGRAM_BOT_USERNAME ?? "your_bot"}?start=subscribe_${plan.code}`}
+                    className="play-plan-btn play-plan-btn--bright"
+                  >
+                    Оплатить Stars
+                  </a>
+                ) : (
+                  <div className="play-form-note">Активен по умолчанию</div>
+                )}
+                {plan.priceMinor > 0 && <div className="play-art-label">Откройте бота и используйте /subscribe. Без YooKassa.</div>}
+              </article>
+            );
+          })}
         </div>
       </section>
 

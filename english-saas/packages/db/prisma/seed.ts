@@ -78,10 +78,15 @@ const lessonContent: Record<string, Json> = {
       },
       {
         type: "table",
-        headers: ["Местоимение", "Форма глагола", "Пример"],
+        headers: ["Местоимение", "Перевод", "Форма глагола", "Пример"],
         rows: [
-          ["I / You / We / They", "see / like", "I see a cat. / We like water."],
-          ["He / She / It", "sees / likes", "He sees a dog. / She likes an apple."],
+          ["I", "я", "see", "I see a cat."],
+          ["You", "ты / вы", "see", "You see a cat."],
+          ["We", "мы", "see", "We like water."],
+          ["They", "они", "see", "They like water."],
+          ["He", "он", "sees", "He sees a dog."],
+          ["She", "она", "likes", "She likes an apple."],
+          ["It", "оно (предмет)", "sees", "It sees a cat."],
         ],
       },
       {
@@ -133,6 +138,33 @@ const alphabet = [
   { upper: "Y", lower: "y", word: "yellow", wrong: ["zoo", "apple"] },
   { upper: "Z", lower: "z", word: "zoo", wrong: ["apple", "book"] },
 ] as const;
+
+/** Put the correct option at b for order 1, c for order 2, a for order 3, then repeat. */
+function rotateSingleChoice(payload: Record<string, any>, order: number): Record<string, any> {
+  if (payload?.type !== "SINGLE_CHOICE" || !Array.isArray(payload.options)) return payload;
+  const correct = payload.options.find((option: any) => option?.id === payload.correctOptionId);
+  if (!correct) return payload;
+  const wrong = payload.options.filter((option: any) => option?.id !== payload.correctOptionId).map((option: any) => option?.text);
+  const ids = ["a", "b", "c"];
+  const position = order % 3;
+  const texts = position === 1
+    ? [wrong[0], correct.text, wrong[1]]
+    : position === 2
+      ? [wrong[0], wrong[1], correct.text]
+      : [correct.text, wrong[0], wrong[1]];
+  return {
+    ...payload,
+    options: texts.map((text, index) => ({ id: ids[index], text })),
+    correctOptionId: ids[position],
+  };
+}
+
+function withRotatedAnswers(exercises: ExerciseSeed[]): ExerciseSeed[] {
+  return exercises.map((exercise) => ({
+    ...exercise,
+    payload: rotateSingleChoice(exercise.payload as Record<string, any>, exercise.order) as any,
+  }));
+}
 
 function alphabetExercises(): ExerciseSeed[] {
   const rows: ExerciseSeed[] = [];
@@ -536,51 +568,100 @@ const presentSimpleExercises: ExerciseSeed[] = [
       ],
     },
   },
+  {
+    id: "ex-zero-c-11",
+    lessonId: LESSON_C,
+    order: 11,
+    type: ExerciseType.MATCHING,
+    prompt: "Сопоставьте местоимение и перевод",
+    points: 2,
+    payload: {
+      type: "MATCHING",
+      prompt: "Сопоставьте местоимение и перевод",
+      points: 2,
+      pairs: [
+        { left: "I", right: "я" },
+        { left: "you", right: "ты / вы" },
+        { left: "we", right: "мы" },
+        { left: "they", right: "они" },
+        { left: "he", right: "он" },
+        { left: "she", right: "она" },
+        { left: "it", right: "оно (предмет)" },
+      ],
+    },
+  },
 ];
 
 async function main() {
   await prisma.plan.upsert({
     where: { code: "FREE" },
-    update: {},
-    create: {
-      code: "FREE",
+    update: {
       name: "Бесплатный",
-      description: "Старт обучения и базовая практика",
+      description: "1 урок в день, без AI-чата",
       priceMinor: 0,
       currency: "RUB",
       interval: PlanInterval.MONTH,
-      features: ["Базовые уроки", "Ограниченный AI-чат", "1 проверка речи в день"],
-      limits: { aiMessagesPerDay: 10, speakingChecksPerDay: 1, activeCourses: 1 },
+      isActive: true,
+      features: ["1 урок в день", "Ветка A → B → C", "AI-чат недоступен"],
+      limits: { lessonsPerDay: 1, neuronsPerDay: 0 },
+    },
+    create: {
+      code: "FREE",
+      name: "Бесплатный",
+      description: "1 урок в день, без AI-чата",
+      priceMinor: 0,
+      currency: "RUB",
+      interval: PlanInterval.MONTH,
+      features: ["1 урок в день", "Ветка A → B → C", "AI-чат недоступен"],
+      limits: { lessonsPerDay: 1, neuronsPerDay: 0 },
     },
   });
 
   await prisma.plan.upsert({
     where: { code: "START" },
-    update: {},
+    update: {
+      name: "Старт",
+      description: "3 урока в день и 500 нейронов AI",
+      priceMinor: 24900,
+      currency: "RUB",
+      interval: PlanInterval.MONTH,
+      isActive: true,
+      features: ["3 урока в день", "500 нейронов в день", "AI-репетитор", "192 ⭐/мес"],
+      limits: { lessonsPerDay: 3, neuronsPerDay: 500 },
+    },
     create: {
       code: "START",
       name: "Старт",
-      description: "Регулярные занятия для прогресса",
-      priceMinor: 99000,
+      description: "3 урока в день и 500 нейронов AI",
+      priceMinor: 24900,
       currency: "RUB",
       interval: PlanInterval.MONTH,
-      features: ["Все базовые курсы", "AI-репетитор", "Проверка произношения"],
-      limits: { aiMessagesPerDay: 50, speakingChecksPerDay: 10, activeCourses: 2 },
+      features: ["3 урока в день", "500 нейронов в день", "AI-репетитор", "192 ⭐/мес"],
+      limits: { lessonsPerDay: 3, neuronsPerDay: 500 },
     },
   });
 
   await prisma.plan.upsert({
     where: { code: "PRO" },
-    update: {},
+    update: {
+      name: "Про",
+      description: "Безлимитные уроки и 1500 нейронов AI",
+      priceMinor: 99900,
+      currency: "RUB",
+      interval: PlanInterval.MONTH,
+      isActive: true,
+      features: ["Безлимитные уроки", "1500 нейронов в день", "AI-репетитор", "769 ⭐/мес"],
+      limits: { lessonsPerDay: null, neuronsPerDay: 1500 },
+    },
     create: {
       code: "PRO",
       name: "Про",
-      description: "Максимум практики и обратной связи",
-      priceMinor: 199000,
+      description: "Безлимитные уроки и 1500 нейронов AI",
+      priceMinor: 99900,
       currency: "RUB",
       interval: PlanInterval.MONTH,
-      features: ["Все курсы", "Расширенный AI-репетитор", "Расширенная речь/произношение"],
-      limits: { aiMessagesPerDay: 200, speakingChecksPerDay: 50, activeCourses: 10 },
+      features: ["Безлимитные уроки", "1500 нейронов в день", "AI-репетитор", "769 ⭐/мес"],
+      limits: { lessonsPerDay: null, neuronsPerDay: 1500 },
     },
   });
 
@@ -668,7 +749,7 @@ async function main() {
   await prisma.speechSubmission.deleteMany({ where: { exercise: { lessonId: { in: LESSON_IDS } } } });
   await prisma.exercise.deleteMany({ where: { lessonId: { in: LESSON_IDS } } });
   await prisma.exercise.createMany({
-    data: [...alphabetExercises(), ...wordExercises, ...presentSimpleExercises],
+    data: withRotatedAnswers([...alphabetExercises(), ...wordExercises, ...presentSimpleExercises]),
   });
 
   console.log("Seed complete", { ownerEmail, course: course.slug, lessons: lessons.length });

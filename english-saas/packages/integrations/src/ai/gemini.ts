@@ -1,4 +1,4 @@
-import type { AiCompletion, LlmProvider } from "./provider.js";
+import type { AiCompletion, LlmProvider } from "./provider";
 
 type GeminiOpts = { apiKey?: string; model?: string; baseUrl?: string };
 

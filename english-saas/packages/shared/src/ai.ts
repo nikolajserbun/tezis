@@ -18,6 +18,22 @@ export const aiTutorRequestSchema = z.object({
 
 export type AiTutorRequest = z.infer<typeof aiTutorRequestSchema>;
 
+export const aiChatRequestSchema = z.object({
+  message: z.string().min(1).max(4000),
+  conversationId: z.string().optional(),
+});
+
+export type AiChatRequest = z.infer<typeof aiChatRequestSchema>;
+
+export const aiChatMessageSchema = z.object({
+  id: z.string(),
+  role: z.enum(["user", "assistant"]),
+  content: z.string(),
+  createdAt: z.string(),
+});
+
+export type AiChatMessage = z.infer<typeof aiChatMessageSchema>;
+
 export const speechAssessmentResultSchema = z.object({
   transcript: z.string(),
   pronunciationScore: z.number().min(0).max(100),

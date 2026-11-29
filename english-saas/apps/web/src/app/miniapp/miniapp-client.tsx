@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Mascot } from "@/components/Mascot";
 import { LessonPath, type LessonPathStep } from "@/components/LessonPath";
+import { MiniChat, type UsageSummary } from "./mini-chat";
 
 type MiniUser = {
   id: string;
@@ -15,7 +16,7 @@ type MiniUser = {
   goal: string | null;
   studyMinutesPerDay: number;
 };
-type Tab = "login" | "onboarding" | "lesson" | "progress" | "completed";
+type Tab = "login" | "onboarding" | "lesson" | "progress" | "completed" | "chat";
 type TelegramState = "checking" | "available" | "unavailable";
 type AutoAuthState = "checking" | "loading" | "idle" | "error";
 
@@ -23,8 +24,10 @@ type Props = {
   initialUser: MiniUser | null;
   lessonPath: LessonPathStep[];
   currentLesson: LessonPathStep | null;
+  usage: UsageSummary | null;
   skipLessonAction: (formData: FormData) => Promise<void>;
   botUsername: string;
+  initialTab?: string;
 };
 
 const LEVELS = ["A1", "A2", "B1", "B2", "C1"] as const;
@@ -35,12 +38,17 @@ export function MiniAppClient({
   initialUser,
   lessonPath,
   currentLesson,
+  usage,
   skipLessonAction,
   botUsername,
+  initialTab,
 }: Props) {
   const router = useRouter();
   const [user, setUser] = useState<MiniUser | null>(initialUser);
-  const [tab, setTab] = useState<Tab>(initialUser ? (initialUser.onboardingCompleted ? "lesson" : "onboarding") : "login");
+  const [tab, setTab] = useState<Tab>(() => {
+    if (initialTab === "chat" && initialUser) return "chat";
+    return initialUser ? (initialUser.onboardingCompleted ? "lesson" : "onboarding") : "login";
+  });
   const [telegram, setTelegram] = useState<TelegramState>("checking");
   const [autoAuth, setAutoAuth] = useState<AutoAuthState>(initialUser ? "idle" : "checking");
   const [busy, setBusy] = useState(false);
@@ -328,6 +336,9 @@ export function MiniAppClient({
                 <input type="hidden" name="returnTo" value="/miniapp" />
                 <button type="submit" className="app-play-primary app-play-primary--light">Пропустить урок</button>
               </form>
+              <button type="button" className="app-play-tree-link" onClick={() => setTab("chat")}>
+                💬 Спросить репетитора →
+              </button>
             </>
           )}
           <button type="button" className="app-play-tree-link" onClick={() => setTab("completed")}>
@@ -335,6 +346,8 @@ export function MiniAppClient({
           </button>
         </section>
       )}
+
+      {tab === "chat" && <MiniChat usage={usage} />}
 
       {tab === "progress" && (
         <section className="app-play-screen">
@@ -353,6 +366,16 @@ export function MiniAppClient({
             <i><em style={{ width: "40%" }} /></i>
             <small>{user?.goal ? `Цель: ${user.goal}` : "Цель не выбрана"}</small>
           </div>
+          {usage && (
+            <div className="app-play-skill">
+              <span>★ Лимиты <b>{usage.planCode}</b></span>
+              <i><em style={{ width: usage.neuronsLimit ? `${Math.min(100, Math.round((usage.neuronsLeft / usage.neuronsLimit) * 100))}%` : "0%" }} /></i>
+              <small>
+                Уроков: {usage.lessonsLimit === null ? "безлимит" : `${usage.lessonsUsed} / ${usage.lessonsLimit}`}
+                {' · '}Нейронов: {usage.neuronsUsed.toFixed(1)} / {usage.neuronsLimit}
+              </small>
+            </div>
+          )}
 
           <button type="button" className="app-play-tree-link" onClick={() => setTab("completed")}>
             ✓ Ветка уроков: пройдено <b>{completedCount}</b> · выбрать блок →
@@ -394,6 +417,9 @@ export function MiniAppClient({
           </button>
           <button type="button" className={tab === "completed" ? "is-active" : ""} onClick={() => setTab("completed")} aria-current={tab === "completed" ? "page" : undefined}>
             <span aria-hidden="true">✓</span>Ветка
+          </button>
+          <button type="button" className={tab === "chat" ? "is-active" : ""} onClick={() => setTab("chat")} aria-current={tab === "chat" ? "page" : undefined}>
+            <span aria-hidden="true">💬</span>Чат
           </button>
           <button type="button" className={tab === "progress" ? "is-active" : ""} onClick={() => setTab("progress")} aria-current={tab === "progress" ? "page" : undefined}>
             <span aria-hidden="true">★</span>Прогресс
