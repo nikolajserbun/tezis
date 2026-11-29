@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Badge, EmptyState, ErrorState, PageHeader, Spinner } from '../components/ui'
 import { date, neurons } from '../lib/format'
 import type { CouponRedeemResult, Promotion, Subscription } from '../lib/api'
@@ -88,6 +89,10 @@ function MiniPromotion({ promotion }: { promotion: Promotion }) {
         <a className="btn-ghost btn-sm mt-3" href={external} target="_blank" rel="noreferrer">
           {label}
         </a>
+      ) : promotion.cta_url?.startsWith('/') ? (
+        <Link className="btn-ghost btn-sm mt-3" to={promotion.cta_url}>
+          {label}
+        </Link>
       ) : promotion.cta_url ? (
         <button type="button" className="btn-ghost btn-sm mt-3" onClick={() => go('shop')}>
           {label}

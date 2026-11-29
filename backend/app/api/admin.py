@@ -16,7 +16,7 @@ from app.api.deps import (
 from app.core.db import SessionLocal, get_session
 from app.core.errors import NotFound, ServiceUnavailable, ValidationError
 from app.core.text import esc
-from app.core.utils import aware, rub_to_stars
+from app.core.utils import aware, rub_to_stars, utcnow
 from app.models import (
     AuditLog,
     Broadcast,
@@ -42,6 +42,7 @@ from app.schemas import (
     EconomicsOut,
     ExpenseCreateIn,
     ExpenseOut,
+    GrowthOut,
     OrderOut,
     PaymentOut,
     PayoutOut,
@@ -51,6 +52,7 @@ from app.schemas import (
     PromotionCreateIn,
     PromotionOut,
     PromotionUpdateIn,
+    SessionOut,
     SettingOut,
     SettingsUpdateIn,
     SubscriptionOut,
@@ -75,6 +77,12 @@ from app.services import (
     referrals,
     subscriptions,
     support,
+)
+from app.services import (
+    growth as growth_service,
+)
+from app.services import (
+    sessions as session_service,
 )
 from app.services import (
     settings as settings_service,
@@ -109,6 +117,75 @@ async def dashboard(
     session: AsyncSession = Depends(get_session),
 ) -> DashboardOut:
     return await analytics.dashboard(session)
+
+
+@router.get("/growth", response_model=GrowthOut)
+async def growth(
+    days: int = Query(default=30, ge=1, le=90),
+    _: User = Depends(require_staff()),
+    session: AsyncSession = Depends(get_session),
+) -> GrowthOut:
+    return await growth_service.report(session, days)
+
+
+@router.get("/sessions", response_model=list[SessionOut])
+async def list_sessions(
+    _: User = Depends(require_staff()),
+    session: AsyncSession = Depends(get_session),
+) -> list[SessionOut]:
+    now = utcnow()
+    rows = await session_service.list_sessions(session)
+    return [
+        SessionOut(
+            id=row.id,
+            user_tg_id=user.tg_id,
+            user_name=user.display_name,
+            created_at=row.created_at,
+            expires_at=row.expires_at,
+            last_used_at=row.last_used_at,
+            revoked_at=row.revoked_at,
+            active=row.revoked_at is None and aware(row.expires_at) > now,
+        )
+        for row, user in rows
+    ]
+
+
+@router.delete("/sessions")
+async def revoke_all_sessions(
+    request: Request,
+    actor: User = Depends(require_owner()),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, int]:
+    count = await session_service.revoke_all(session)
+    await audit.log_action(
+        session,
+        actor=actor,
+        action="session.revoke_all",
+        entity_type="session",
+        payload={"count": count},
+        ip=client_ip(request),
+    )
+    return {"revoked": count}
+
+
+@router.delete("/sessions/{session_id}")
+async def revoke_session(
+    session_id: UUID,
+    request: Request,
+    actor: User = Depends(require_owner()),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, bool]:
+    if not await session_service.revoke_by_id(session, session_id):
+        raise NotFound("Сессия не найдена")
+    await audit.log_action(
+        session,
+        actor=actor,
+        action="session.revoke",
+        entity_type="session",
+        entity_id=str(session_id),
+        ip=client_ip(request),
+    )
+    return {"ok": True}
 
 
 @router.get("/economics", response_model=EconomicsOut)

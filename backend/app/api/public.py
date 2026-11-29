@@ -4,9 +4,11 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import get_current_user, rate_limit
 from app.core.db import get_session
-from app.schemas import ProductOut, PromotionOut
-from app.services import catalog, promotions
+from app.models import User
+from app.schemas import AttributionClaimIn, AttributionIn, ProductOut, PromotionOut
+from app.services import attribution, catalog, promotions
 
 router = APIRouter(tags=["public"])
 
@@ -25,6 +27,39 @@ async def ready(session: AsyncSession = Depends(get_session)) -> dict[str, str]:
 @router.get("/promotions", response_model=list[PromotionOut])
 async def promotion_list(session: AsyncSession = Depends(get_session)) -> list[PromotionOut]:
     return await promotions.list_active(session)
+
+
+@router.post(
+    "/attribution",
+    dependencies=[Depends(rate_limit("attribution-record", 60, 60))],
+)
+async def attribution_record(
+    payload: AttributionIn,
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, bool]:
+    await attribution.record(
+        session,
+        visitor_id=payload.visitor_id,
+        source=payload.source,
+        medium=payload.medium,
+        campaign=payload.campaign,
+        ref_code=payload.ref.upper(),
+        path=payload.path,
+    )
+    return {"ok": True}
+
+
+@router.post(
+    "/attribution/claim",
+    dependencies=[Depends(rate_limit("attribution-claim", 30, 60))],
+)
+async def attribution_claim(
+    payload: AttributionClaimIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, bool]:
+    await attribution.claim(session, user, payload.visitor_id)
+    return {"ok": True}
 
 
 @router.get("/catalog", response_model=list[ProductOut])

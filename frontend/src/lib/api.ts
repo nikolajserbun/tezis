@@ -37,7 +37,7 @@ interface RequestOptions {
   auth?: boolean
 }
 
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+async function rawRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, auth = true } = options
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
@@ -79,6 +79,43 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   return payload as T
+}
+
+let refreshInFlight: Promise<boolean> | null = null
+
+/** One refresh at a time: parallel 401s share the same rotating cookie. */
+export function refreshSession(): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      try {
+        const result = await rawRequest<TokenResponse>('/api/v1/auth/refresh', {
+          method: 'POST',
+          auth: false,
+        })
+        setToken(result.access_token)
+        return true
+      } catch {
+        setToken(null)
+        return false
+      }
+    })().finally(() => {
+      refreshInFlight = null
+    })
+  }
+  return refreshInFlight
+}
+
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  try {
+    return await rawRequest<T>(path, options)
+  } catch (error) {
+    const canRefresh =
+      options.auth !== false && !path.startsWith('/api/v1/auth/refresh')
+    if (error instanceof ApiError && error.status === 401 && canRefresh) {
+      if (await refreshSession()) return rawRequest<T>(path, options)
+    }
+    throw error
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -446,6 +483,45 @@ export interface TokenResponse {
   access_token: string
   token_type: string
   user: User
+}
+
+export interface GrowthSource {
+  source: string
+  visits: number
+  activations: number
+  conversion_bp: number
+}
+
+export interface GrowthBroadcast {
+  id: string
+  title: string
+  status: string
+  scheduled_at: string | null
+  segment: Record<string, unknown>
+}
+
+export interface Growth {
+  days: number
+  visits: number
+  activations: number
+  conversion_bp: number
+  referrals: number
+  active_promotions: number
+  scheduled_broadcasts: number
+  sources: GrowthSource[]
+  promotions: Promotion[]
+  schedule: GrowthBroadcast[]
+}
+
+export interface SessionInfo {
+  id: string
+  user_tg_id: number
+  user_name: string
+  created_at: string
+  expires_at: string
+  last_used_at: string | null
+  revoked_at: string | null
+  active: boolean
 }
 
 // ---------------------------------------------------------------------------

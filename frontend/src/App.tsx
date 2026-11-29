@@ -1,7 +1,12 @@
-import { Link, Navigate, Route, Routes } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import AdminApp from './admin/AdminApp'
 import MiniApp from './mini/MiniApp'
+import Article from './landing/Article'
+import Promo from './landing/Promo'
 import { useApi, type Promotion } from './lib/api'
+import { trackVisit } from './lib/growth'
+import { useSeo } from './lib/seo'
 
 function PromotionCta({
   promotion,
@@ -75,11 +80,19 @@ function PromotionsStrip() {
 
 function Landing() {
   const telegram = import.meta.env.VITE_BOT_USERNAME
+  useSeo({
+    title: 'Тезис — AI-контент-студия для экспертов',
+    description:
+      'Посты, контент-планы и сценарии Reels для экспертов. Публикуйте регулярно с Тезисом внутри Telegram.',
+    path: '/',
+  })
   return (
     <main className="min-h-screen bg-ivory">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-6">
         <span className="font-display text-xl font-semibold tracking-tight">Тезис</span>
-        <nav className="flex items-center gap-2 text-sm">
+        <nav className="flex flex-wrap items-center gap-2 text-sm">
+          <Link className="btn-ghost btn-sm" to="/content-plan-expert">Разборы</Link>
+          <Link className="btn-ghost btn-sm" to="/promo">Акции</Link>
           <Link className="btn-ghost btn-sm" to="/app">Mini App</Link>
           <Link className="btn-primary btn-sm" to="/admin">Админка</Link>
         </nav>
@@ -98,12 +111,12 @@ function Landing() {
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Link className="btn-primary" to="/app">Открыть студию</Link>
+          <Link className="btn-ghost" to="/promo">Акции и бонусы</Link>
           {telegram && (
             <a className="btn-ghost" href={`https://t.me/${telegram}`} target="_blank" rel="noreferrer">
               Написать боту
             </a>
           )}
-          <Link className="btn-ghost" to="/admin">Панель управления</Link>
         </div>
       </section>
 
@@ -124,14 +137,44 @@ function Landing() {
           ))}
         </div>
       </section>
+
+      <section className="border-t border-ink-100">
+        <div className="mx-auto max-w-6xl px-5 py-14">
+          <p className="label text-gold-600">Разборы</p>
+          <h2 className="mt-2 font-display text-3xl font-semibold">Как публиковать регулярно</h2>
+          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+            {[
+              ['/content-plan-expert', 'Контент-план эксперта', 'Три опоры, рубрики и ритм на неделю.'],
+              ['/reels-scripts', 'Сценарии Reels', 'Крючок, польза и один призыв к действию.'],
+              ['/ai-content-studio', 'AI-контент-студия', 'Профиль бренда, генерации и чат с источниками.'],
+            ].map(([path, title, text]) => (
+              <Link key={path} to={path} className="card p-6 transition-colors hover:border-gold-400">
+                <h3 className="font-display text-lg font-semibold">{title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-ink-600">{text}</p>
+                <span className="mt-4 inline-block text-sm font-medium text-gold-700">Читать →</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
     </main>
   )
 }
 
 export default function App() {
+  const location = useLocation()
+  useEffect(() => {
+    const path = location.pathname
+    if (!path.startsWith('/app') && !path.startsWith('/admin')) void trackVisit()
+  }, [location.pathname])
+
   return (
     <Routes>
       <Route path="/" element={<Landing />} />
+      <Route path="/promo" element={<Promo />} />
+      <Route path="/content-plan-expert" element={<Article slug="/content-plan-expert" />} />
+      <Route path="/reels-scripts" element={<Article slug="/reels-scripts" />} />
+      <Route path="/ai-content-studio" element={<Article slug="/ai-content-studio" />} />
       <Route path="/app/*" element={<MiniApp />} />
       <Route path="/admin/*" element={<AdminApp />} />
       <Route path="*" element={<Navigate to="/" replace />} />

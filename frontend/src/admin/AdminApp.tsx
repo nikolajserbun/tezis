@@ -16,9 +16,11 @@ import ExpensesSection from './Expenses'
 import EconomicsSection from './Economics'
 import CouponsSection from './Coupons'
 import PromotionsSection from './Promotions'
+import GrowthSection from './Growth'
 import AuditSection from './Audit'
 import { ROLE_LABELS, type Config, type SectionId } from './types'
 import { useApi } from '../lib/api'
+import { claimAttribution } from '../lib/growth'
 
 interface NavItem {
   id: SectionId
@@ -27,6 +29,7 @@ interface NavItem {
 
 const NAV: NavItem[] = [
   { id: 'dashboard', label: 'Обзор' },
+  { id: 'growth', label: 'Рост' },
   { id: 'users', label: 'Пользователи' },
   { id: 'products', label: 'Товары' },
   { id: 'orders', label: 'Заказы' },
@@ -51,17 +54,16 @@ function hasAccess(role: Role): boolean {
 export default function AdminApp() {
   const config = useApi<Config>('/api/v1/auth/config')
   const [me, setMe] = useState<User | null>(null)
-  const [checking, setChecking] = useState(() => Boolean(getToken()))
+  const [checking, setChecking] = useState(true)
   const [authError, setAuthError] = useState('')
   const [toast, setToast] = useState('')
   const [section, setSection] = useState<SectionId>('dashboard')
 
   useEffect(() => {
-    if (!getToken()) {
-      setChecking(false)
-      return
-    }
+    const hadToken = Boolean(getToken())
     let alive = true
+    // Even without a localStorage token, the HttpOnly refresh cookie can
+    // restore the session (the api client retries once after a 401).
     apiRequest<User>('/api/v1/auth/me')
       .then((user) => {
         if (alive) setMe(user)
@@ -69,7 +71,9 @@ export default function AdminApp() {
       .catch((error: unknown) => {
         if (alive) {
           setToken(null)
-          setAuthError(error instanceof Error ? error.message : 'Не удалось восстановить сессию')
+          if (hadToken) {
+            setAuthError(error instanceof Error ? error.message : 'Не удалось восстановить сессию')
+          }
         }
       })
       .finally(() => {
@@ -82,6 +86,7 @@ export default function AdminApp() {
 
   const handleLogin = useCallback(async (token: string) => {
     setToken(token)
+    void claimAttribution()
     try {
       const user = await apiRequest<User>('/api/v1/auth/me')
       setMe(user)
@@ -174,6 +179,7 @@ export default function AdminApp() {
   function renderSection() {
     switch (section) {
       case 'dashboard': return <DashboardSection />
+      case 'growth': return isAdmin ? <GrowthSection /> : null
       case 'users': return <UsersSection canManage={isAdmin} />
       case 'products': return <ProductsSection canManage={isAdmin} />
       case 'orders': return <OrdersSection canManage={isAdmin} />

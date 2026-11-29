@@ -10,6 +10,11 @@ export function getInitData(): string {
   return getWebApp()?.initData?.trim() ?? ''
 }
 
+/** Telegram passes `/start ref_XXXX` to the Mini App as a start parameter. */
+export function getStartParam(): string {
+  return getWebApp()?.startParam?.trim() ?? ''
+}
+
 export function haptic(type: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft' = 'light'): void {
   try {
     getWebApp()?.HapticFeedback?.impactOccurred(type)

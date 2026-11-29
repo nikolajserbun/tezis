@@ -30,6 +30,7 @@ export interface TelegramHapticFeedback {
 
 export interface TelegramWebApp {
   initData: string
+  startParam?: string
   ready: () => void
   expand: () => void
   enableClosingConfirmation?: () => void

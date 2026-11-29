@@ -15,6 +15,8 @@ from app.core.security import SecurityError, decode_access_token
 from app.models import User, UserRole
 
 COOKIE_NAME = "tezis_session"
+REFRESH_COOKIE_NAME = "tezis_refresh"
+REFRESH_COOKIE_PATH = "/api/v1/auth"
 bearer_scheme = HTTPBearer(auto_error=False)
 
 

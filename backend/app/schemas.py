@@ -717,3 +717,71 @@ class EconomicsOut(BaseModel):
     cost_per_neuron: float
     plans: list[PlanEconomicsOut] = []
     daily: list[EconomyDayOut] = []
+
+
+# ---------------------------------------------------------------------------
+# Growth: attribution and session management
+# ---------------------------------------------------------------------------
+
+
+class AttributionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    visitor_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    source: str = Field(default="", max_length=100)
+    medium: str = Field(default="", max_length=100)
+    campaign: str = Field(default="", max_length=120)
+    ref: str = Field(default="", max_length=32, pattern=r"^[A-Za-z0-9_-]*$")
+    path: str = Field(default="/", max_length=500)
+
+    @field_validator("path")
+    @classmethod
+    def relative_path(cls, value: str) -> str:
+        if not value.startswith("/") or value.startswith("//"):
+            return "/"
+        return value
+
+
+class AttributionClaimIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    visitor_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class SessionOut(ORMModel):
+    id: UUID
+    user_tg_id: int
+    user_name: str
+    created_at: datetime
+    expires_at: datetime
+    last_used_at: datetime | None = None
+    revoked_at: datetime | None = None
+    active: bool
+
+
+class GrowthSourceOut(BaseModel):
+    source: str
+    visits: int
+    activations: int
+    conversion_bp: int
+
+
+class GrowthBroadcastOut(BaseModel):
+    id: UUID
+    title: str
+    status: str
+    scheduled_at: datetime | None = None
+    segment: dict[str, Any]
+
+
+class GrowthOut(BaseModel):
+    days: int
+    visits: int
+    activations: int
+    conversion_bp: int
+    referrals: int
+    active_promotions: int
+    scheduled_broadcasts: int
+    sources: list[GrowthSourceOut] = []
+    promotions: list[PromotionOut] = []
+    schedule: list[GrowthBroadcastOut] = []

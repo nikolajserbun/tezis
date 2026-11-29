@@ -767,3 +767,67 @@ class Event(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False, index=True
     )
+
+
+class RefreshSession(Base):
+    """Rotating long-lived session used to renew the short access token."""
+
+    __tablename__ = "refresh_sessions"
+    __table_args__ = (
+        Index("ix_refresh_sessions_user", "user_id"),
+        Index("ix_refresh_sessions_family", "family_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    family_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_used_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class Attribution(Base):
+    """First-touch UTM/referral attribution for a browser visitor."""
+
+    __tablename__ = "attributions"
+    __table_args__ = (
+        Index("ix_attributions_created", "created_at"),
+        Index("ix_attributions_user", "user_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    visitor_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    source: Mapped[str] = mapped_column(
+        String(100), default="", nullable=False, server_default=text("''")
+    )
+    medium: Mapped[str] = mapped_column(
+        String(100), default="", nullable=False, server_default=text("''")
+    )
+    campaign: Mapped[str] = mapped_column(
+        String(120), default="", nullable=False, server_default=text("''")
+    )
+    ref_code: Mapped[str] = mapped_column(
+        String(32), default="", nullable=False, server_default=text("''")
+    )
+    path: Mapped[str] = mapped_column(
+        String(500), default="/", nullable=False, server_default=text("'/'")
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    activated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

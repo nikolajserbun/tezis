@@ -2,6 +2,7 @@ import type { Role } from '../lib/api'
 
 export type SectionId =
   | 'dashboard'
+  | 'growth'
   | 'users'
   | 'products'
   | 'orders'

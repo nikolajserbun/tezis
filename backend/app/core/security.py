@@ -69,6 +69,7 @@ def create_access_token(
         "tg_id": tg_id,
         "role": role,
         "type": token_type,
+        "jti": secrets.token_urlsafe(12),
         "iat": int(now.timestamp()),
         "exp": int(
             (now + timedelta(minutes=expires_minutes or settings.jwt_expire_minutes)).timestamp()
@@ -85,6 +86,19 @@ def decode_access_token(token: str) -> dict[str, Any]:
     if payload.get("type") != "access":
         raise SecurityError("Invalid token type")
     return payload
+
+
+# ---------------------------------------------------------------------------
+# Refresh sessions (opaque, rotating tokens; only the hash is stored)
+# ---------------------------------------------------------------------------
+
+
+def generate_refresh_token() -> str:
+    return secrets.token_urlsafe(48)
+
+
+def hash_refresh_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
 # ---------------------------------------------------------------------------

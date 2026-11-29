@@ -3,6 +3,7 @@ import { Toast } from '../components/ui'
 import { ApiError, apiRequest, getToken, setToken, useApi } from '../lib/api'
 import type { Me, TokenResponse } from '../lib/api'
 import { neurons } from '../lib/format'
+import { claimAttribution, trackVisit } from '../lib/growth'
 import { MiniContext } from './context'
 import type { MiniContextValue, MiniRequestOptions } from './context'
 import { HomeScreen } from './HomeScreen'
@@ -13,10 +14,15 @@ import { BootView, TabIcon } from './parts'
 import { ProfileScreen } from './ProfileScreen'
 import { ShopScreen } from './ShopScreen'
 import { StudioScreen } from './StudioScreen'
-import { bindBackButton, getInitData, haptic, initTelegram } from './telegram'
+import { bindBackButton, getInitData, getStartParam, haptic, initTelegram } from './telegram'
 import type { Config, Tab, TabFocus } from './types'
 
 type AuthState = 'boot' | 'loading' | 'ready' | 'guest'
+
+function startRef(): string {
+  const value = getStartParam()
+  return value.startsWith('ref_') ? value.slice(4) : ''
+}
 
 const TABS: { tab: Tab; label: string }[] = [
   { tab: 'home', label: 'Главная' },
@@ -134,6 +140,7 @@ export default function MiniApp() {
       })
       meQuery.setData(null)
       setToken(response.access_token)
+      void claimAttribution(startRef())
       setAuthState('ready')
       setAuthMessage(null)
       setSessionKey((value) => value + 1)
@@ -156,6 +163,7 @@ export default function MiniApp() {
         })
         meQuery.setData(null)
         setToken(response.access_token)
+        void claimAttribution(startRef())
         setAuthState('ready')
         setAuthMessage(null)
         setSessionKey((value) => value + 1)
@@ -169,6 +177,7 @@ export default function MiniApp() {
 
   useEffect(() => {
     initTelegram()
+    void trackVisit(startRef())
   }, [])
 
   useEffect(() => {

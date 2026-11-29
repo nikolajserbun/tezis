@@ -5,7 +5,13 @@ import hmac
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import COOKIE_NAME, get_current_user, rate_limit
+from app.api.deps import (
+    COOKIE_NAME,
+    REFRESH_COOKIE_NAME,
+    REFRESH_COOKIE_PATH,
+    get_current_user,
+    rate_limit,
+)
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.errors import Forbidden, ServiceUnavailable, Unauthorized
@@ -17,7 +23,7 @@ from app.core.security import (
 )
 from app.models import User, UserRole
 from app.schemas import DevLoginIn, InitDataIn, TelegramLoginIn, TokenOut, UserOut
-from app.services import users
+from app.services import referrals, sessions, users
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -32,6 +38,30 @@ def _set_cookie(response: Response, token: str) -> None:
         samesite="lax",
         path="/",
     )
+
+
+def _set_refresh_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        key=REFRESH_COOKIE_NAME,
+        value=token,
+        max_age=sessions.REFRESH_DAYS * 24 * 60 * 60,
+        httponly=True,
+        secure=settings.is_prod,
+        samesite="lax",
+        path=REFRESH_COOKIE_PATH,
+    )
+
+
+async def _start_session(
+    response: Response, session: AsyncSession, user: User
+) -> TokenOut:
+    """Issue a short access token plus a rotating 30-day refresh cookie."""
+    result = _token_response(user)
+    _, refresh_token = await sessions.issue(session, user.id)
+    await session.commit()
+    _set_cookie(response, result.access_token)
+    _set_refresh_cookie(response, refresh_token)
+    return result
 
 
 def _token_response(user: User) -> TokenOut:
@@ -68,9 +98,7 @@ async def telegram_login(
         last_name=data.get("last_name"),
     )
     user = await _ensure_owner(session, user)
-    result = _token_response(user)
-    _set_cookie(response, result.access_token)
-    return result
+    return await _start_session(response, session, user)
 
 
 @router.post(
@@ -101,9 +129,11 @@ async def miniapp_login(
         language=tg_user.get("language_code", "ru"),
     )
     user = await _ensure_owner(session, user)
-    result = _token_response(user)
-    _set_cookie(response, result.access_token)
-    return result
+    start_param = data.get("start_param")
+    if isinstance(start_param, str) and start_param.startswith("ref_"):
+        await referrals.capture_referral(session, user, start_param[4:])
+        await session.commit()
+    return await _start_session(response, session, user)
 
 
 @router.post(
@@ -138,9 +168,7 @@ async def dev_login(
         )
     user.role = UserRole.OWNER.value
     await session.commit()
-    result = _token_response(user)
-    _set_cookie(response, result.access_token)
-    return result
+    return await _start_session(response, session, user)
 
 
 @router.get("/me", response_model=UserOut)
@@ -148,9 +176,37 @@ async def me(user: User = Depends(get_current_user)) -> UserOut:
     return UserOut.model_validate(user)
 
 
+@router.post(
+    "/refresh",
+    response_model=TokenOut,
+    dependencies=[Depends(rate_limit("auth-refresh", 60, 60))],
+)
+async def refresh_session(
+    request: Request,
+    response: Response,
+    session: AsyncSession = Depends(get_session),
+) -> TokenOut:
+    token = request.cookies.get(REFRESH_COOKIE_NAME)
+    if not token:
+        raise Unauthorized("Нет активной сессии")
+    user, _, new_token = await sessions.rotate(session, token)
+    result = _token_response(user)
+    _set_cookie(response, result.access_token)
+    _set_refresh_cookie(response, new_token)
+    return result
+
+
 @router.post("/logout")
-async def logout(response: Response) -> dict[str, bool]:
+async def logout(
+    request: Request,
+    response: Response,
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, bool]:
+    token = request.cookies.get(REFRESH_COOKIE_NAME)
+    if token:
+        await sessions.revoke_token(session, token)
     response.delete_cookie(COOKIE_NAME, path="/")
+    response.delete_cookie(REFRESH_COOKIE_NAME, path=REFRESH_COOKIE_PATH)
     return {"ok": True}
 
 
