@@ -79,8 +79,22 @@ export function moscowDay(): Date {
   return new Date(`${get("year")}-${get("month")}-${get("day")}T00:00:00.000Z`);
 }
 
-export function planLimits(planCode: string) {
-  return PLAN_FEATURES[planCode] ?? PLAN_FEATURES.FREE;
+/** Effective daily limits: plan limits from the DB plus the owner-granted bonus. */
+export async function planLimits(planCode: string, userId?: string) {
+  const [plan, user] = await Promise.all([
+    prisma.plan.findUnique({ where: { code: planCode }, select: { limits: true } }),
+    userId
+      ? prisma.user.findUnique({ where: { id: userId }, select: { neuronBonus: true } })
+      : Promise.resolve(null),
+  ]);
+  const fallback = PLAN_FEATURES[planCode] ?? PLAN_FEATURES.FREE;
+  const limits = (plan?.limits ?? {}) as { lessonsPerDay?: number | null; neuronsPerDay?: number };
+  return {
+    lessonsPerDay: typeof limits.lessonsPerDay === "number" ? limits.lessonsPerDay : fallback.lessonsPerDay,
+    neuronsPerDay:
+      (typeof limits.neuronsPerDay === "number" ? limits.neuronsPerDay : fallback.neuronsPerDay) +
+      (user?.neuronBonus ?? 0),
+  };
 }
 
 function quotaError(message: string, meta: Record<string, unknown>) {
@@ -97,7 +111,7 @@ export async function getDailyUsage(userId: string, feature: string): Promise<nu
 
 export async function getUsageSummary(userId: string) {
   const planCode = await getUserPlanCode(userId);
-  const limits = planLimits(planCode);
+  const limits = await planLimits(planCode, userId);
   const [lessonsUsed, neuronsUsed] = await Promise.all([
     getDailyUsage(userId, USAGE_FEATURE.LESSON),
     getDailyUsage(userId, USAGE_FEATURE.NEURONS),
@@ -116,7 +130,7 @@ export async function getUsageSummary(userId: string) {
 /** Charge one newly completed lesson. Skips and repeats do not call this. */
 export async function consumeLessonCompletion(userId: string) {
   const planCode = await getUserPlanCode(userId);
-  const limit = planLimits(planCode).lessonsPerDay;
+  const limit = (await planLimits(planCode, userId)).lessonsPerDay;
   const day = moscowDay();
 
   return prisma.$transaction(async (tx) => {
@@ -136,7 +150,7 @@ export async function consumeLessonCompletion(userId: string) {
 
 export async function checkNeuronQuota(userId: string) {
   const planCode = await getUserPlanCode(userId);
-  const limit = planLimits(planCode).neuronsPerDay;
+  const limit = (await planLimits(planCode, userId)).neuronsPerDay;
   const used = await getDailyUsage(userId, USAGE_FEATURE.NEURONS);
   if (used >= limit) {
     throw quotaError(
@@ -150,7 +164,7 @@ export async function checkNeuronQuota(userId: string) {
 /** Charge actual Neurons used, never more than the remaining daily allowance. */
 export async function chargeNeurons(userId: string, amount: number) {
   const planCode = await getUserPlanCode(userId);
-  const limit = planLimits(planCode).neuronsPerDay;
+  const limit = (await planLimits(planCode, userId)).neuronsPerDay;
   const day = moscowDay();
   if (limit <= 0) {
     throw quotaError("На бесплатном тарифе AI-чат недоступен. Оформите Stars-подписку.", { limit, used: 0, planCode, feature: USAGE_FEATURE.NEURONS });

@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { Bot, InlineKeyboard } from "grammy";
-import { ensureTelegramUser, prisma } from "@english-saas/db";
+import { ensureTelegramUser, prisma, redeemPromoCode } from "@english-saas/db";
 import { createLoginLinkToken } from "@english-saas/integrations";
 import { starsForRubles } from "@english-saas/shared";
 
@@ -20,16 +20,32 @@ export function createBot(): Bot {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) throw new Error("TELEGRAM_BOT_TOKEN is required");
   const webUrl = process.env.WEB_URL ?? "http://localhost:3000";
+  const adminUrl = process.env.ADMIN_URL ?? `${webUrl}/admin`;
   const bot = new Bot(token);
-  const STAR_PRICES: Record<string, number> = {
-    START: starsForRubles(249),
-    PRO: starsForRubles(999),
+
+  const FALLBACK_PLANS: Record<string, { priceMinor: number; lessonsPerDay: number | null; neuronsPerDay: number }> = {
+    FREE: { priceMinor: 0, lessonsPerDay: 1, neuronsPerDay: 0 },
+    START: { priceMinor: 24900, lessonsPerDay: 3, neuronsPerDay: 500 },
+    PRO: { priceMinor: 99900, lessonsPerDay: null, neuronsPerDay: 1500 },
   };
-  const PLAN_LIMITS: Record<string, { lessonsPerDay: number | null; neuronsPerDay: number }> = {
-    FREE: { lessonsPerDay: 1, neuronsPerDay: 0 },
-    START: { lessonsPerDay: 3, neuronsPerDay: 500 },
-    PRO: { lessonsPerDay: null, neuronsPerDay: 1500 },
-  };
+
+  async function activePlans() {
+    const rows = await prisma.plan.findMany({ where: { isActive: true, code: { in: ["START", "PRO"] } } });
+    const result: Record<string, { code: string; name: string; priceMinor: number; stars: number; lessonsPerDay: number | null; neuronsPerDay: number }> = {};
+    for (const code of ["START", "PRO"]) {
+      const row = rows.find((item) => item.code === code);
+      const limits = (row?.limits ?? {}) as { lessonsPerDay?: number | null; neuronsPerDay?: number };
+      result[code] = {
+        code,
+        name: row?.name ?? code,
+        priceMinor: row?.priceMinor ?? FALLBACK_PLANS[code].priceMinor,
+        stars: starsForRubles((row?.priceMinor ?? FALLBACK_PLANS[code].priceMinor) / 100),
+        lessonsPerDay: typeof limits.lessonsPerDay === "number" ? limits.lessonsPerDay : FALLBACK_PLANS[code].lessonsPerDay,
+        neuronsPerDay: typeof limits.neuronsPerDay === "number" ? limits.neuronsPerDay : FALLBACK_PLANS[code].neuronsPerDay,
+      };
+    }
+    return result;
+  }
 
   function moscowDay(): Date {
     const parts = new Intl.DateTimeFormat("en-CA", {
@@ -43,50 +59,58 @@ export function createBot(): Bot {
   }
 
   async function getUsage(userId: string) {
-    const entitlements = await prisma.entitlement.findMany({
-      where: { userId, status: "ACTIVE", startsAt: { lte: new Date() }, OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }] },
-      select: { code: true },
-    });
+    const [entitlements, plans] = await Promise.all([
+      prisma.entitlement.findMany({
+        where: { userId, status: "ACTIVE", startsAt: { lte: new Date() }, OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }] },
+        select: { code: true },
+      }),
+      activePlans(),
+    ]);
     const codes = entitlements.map((e) => e.code);
     const planCode = codes.includes("PRO") ? "PRO" : codes.includes("START") ? "START" : "FREE";
-    const limits = PLAN_LIMITS[planCode] ?? PLAN_LIMITS.FREE;
+    const limits = plans[planCode] ?? { lessonsPerDay: FALLBACK_PLANS[planCode].lessonsPerDay, neuronsPerDay: FALLBACK_PLANS[planCode].neuronsPerDay };
     const day = moscowDay();
-    const [lessons, neurons] = await Promise.all([
+    const [lessons, neurons, user] = await Promise.all([
       prisma.dailyUsage.aggregate({ where: { userId, day, feature: "LESSON_COMPLETED" }, _sum: { amount: true } }),
       prisma.dailyUsage.aggregate({ where: { userId, day, feature: "AI_NEURONS" }, _sum: { amount: true } }),
+      prisma.user.findUnique({ where: { id: userId }, select: { neuronBonus: true } }),
     ]);
     const lessonsUsed = lessons._sum.amount ?? 0;
     const neuronsUsed = neurons._sum.amount ?? 0;
-    return { planCode, limits, lessonsUsed, neuronsUsed };
+    const neuronBonus = user?.neuronBonus ?? 0;
+    return { planCode, limits, lessonsUsed, neuronsUsed, neuronBonus };
   }
 
   async function usageText(userId: string) {
-    const { planCode, limits, lessonsUsed, neuronsUsed } = await getUsage(userId);
+    const { planCode, limits, lessonsUsed, neuronsUsed, neuronBonus } = await getUsage(userId);
     const lessonsPart = limits.lessonsPerDay === null ? "безлимит" : `${lessonsUsed} / ${limits.lessonsPerDay}`;
-    return `Тариф: ${planCode}\nУроков сегодня: ${lessonsPart}\nНейронов сегодня: ${neuronsUsed.toFixed(1)} / ${limits.neuronsPerDay}`;
+    return `Тариф: ${planCode}\nУроков сегодня: ${lessonsPart}\nНейронов сегодня: ${neuronsUsed.toFixed(1)} / ${limits.neuronsPerDay}\nБонус нейронов: ${neuronBonus}`;
   }
 
-  function welcomeText() {
-    return "Добро пожаловать в Реплику! Аккаунт уже создан — выбирайте, что хотите сделать. Лимиты считаются по Москве: FREE — 1 урок/день, START — 3 урока и 500 нейронов, PRO — безлимит уроков и 1500 нейронов.";
+  async function welcomeText() {
+    const plans = await activePlans();
+    return `Добро пожаловать в Реплику! Аккаунт уже создан — выбирайте, что хотите сделать.\nЛимиты по Москве: FREE — 1 урок/день, START — ${plans.START.lessonsPerDay ?? "безлимит"} урока и ${plans.START.neuronsPerDay} нейронов, PRO — ${plans.PRO.lessonsPerDay === null ? "безлимит уроков" : `${plans.PRO.lessonsPerDay} урока`} и ${plans.PRO.neuronsPerDay} нейронов.`;
   }
 
-  function mainMenuKeyboard() {
-    return new InlineKeyboard()
+  function mainMenuKeyboard(owner = false) {
+    const keyboard = new InlineKeyboard()
       .webApp("Открыть обучение", `${webUrl}/miniapp`).row()
       .text("Следующий урок", "menu:lesson")
       .text("Прогресс", "menu:progress").row()
-      .text("Подписка", "menu:subscribe")
-      .url("Сайт", webUrl);
+      .text("Подписка", "menu:subscribe");
+    if (owner) keyboard.webApp("Админ-панель", `${adminUrl}/login`).row();
+    return keyboard.url("Сайт", webUrl);
   }
 
   function backToMenuKeyboard() {
     return new InlineKeyboard().text("В меню", "menu:home");
   }
 
-  function subscribeKeyboard() {
+  async function subscribeKeyboard() {
+    const plans = await activePlans();
     return new InlineKeyboard()
-      .text(`START — 249 ₽ / ${STAR_PRICES.START} ⭐`, "buy:START").row()
-      .text(`PRO — 999 ₽ / ${STAR_PRICES.PRO} ⭐`, "buy:PRO").row()
+      .text(`START — ${Math.round(plans.START.priceMinor / 100)} ₽ / ${plans.START.stars} ⭐`, "buy:START").row()
+      .text(`PRO — ${Math.round(plans.PRO.priceMinor / 100)} ₽ / ${plans.PRO.stars} ⭐`, "buy:PRO").row()
       .url("Оплатить на сайте", `${webUrl}/app/billing`).row()
       .text("В меню", "menu:home");
   }
@@ -119,8 +143,11 @@ export function createBot(): Bot {
     return `Прогресс: ${completed} уроков завершено, ${skipped} пропущено\nСтрик: ${streak?.current ?? 0} дней\n${usage}\nКабинет: ${webUrl}/app`;
   }
 
-  function isAdminRole(role: string) {
-    return ["OWNER", "ADMIN", "CONTENT_MANAGER", "SUPPORT"].includes(role);
+  function isOwner(telegramId: number, role: string) {
+    if (role !== "OWNER") return false;
+    const ownerTgId = process.env.OWNER_TG_ID?.trim();
+    if (!ownerTgId || !/^\d+$/.test(ownerTgId)) return false;
+    return BigInt(ownerTgId) === BigInt(telegramId);
   }
 
   bot.command("start", async (ctx) => {
@@ -172,7 +199,8 @@ export function createBot(): Bot {
     }
     if (!account) return;
 
-    await ctx.reply(welcomeText(), { reply_markup: mainMenuKeyboard() });
+    const owner = isOwner(ctx.from.id, account.role);
+    await ctx.reply(await welcomeText(), { reply_markup: mainMenuKeyboard(owner) });
   });
 
   bot.callbackQuery(/^menu:(home|lesson|progress|subscribe)$/, async (ctx) => {
@@ -181,9 +209,10 @@ export function createBot(): Bot {
     await ctx.answerCallbackQuery();
 
     if (action === "home" || !linked) {
+      const owner = !!ctx.from && isOwner(ctx.from.id, linked?.user.role ?? "");
       await ctx.editMessageText(
-        action === "home" ? welcomeText() : "Нажмите /start, чтобы создать аккаунт.",
-        { reply_markup: action === "home" ? mainMenuKeyboard() : backToMenuKeyboard() },
+        action === "home" ? await welcomeText() : "Нажмите /start, чтобы создать аккаунт.",
+        { reply_markup: action === "home" ? mainMenuKeyboard(owner) : backToMenuKeyboard() },
       );
       return;
     }
@@ -196,13 +225,13 @@ export function createBot(): Bot {
       await ctx.editMessageText(await progressText(linked.userId), { reply_markup: backToMenuKeyboard() });
       return;
     }
-    await ctx.editMessageText("Выберите тариф для оплаты Telegram Stars:", { reply_markup: subscribeKeyboard() });
+    await ctx.editMessageText("Выберите тариф для оплаты Telegram Stars:", { reply_markup: await subscribeKeyboard() });
   });
 
-  bot.command("login", async (ctx) => {
+  const sendAdminLogin = async (ctx: any) => {
     const linked = ctx.from ? await findLinkedUser(ctx.from.id) : null;
-    if (!linked || !isAdminRole(linked.user.role)) {
-      await ctx.reply("Команда доступна только администраторам Реплики.");
+    if (!ctx.from || !linked || !isOwner(ctx.from.id, linked.user.role)) {
+      await ctx.reply("Команда доступна только владельцу проекта.");
       return;
     }
     const secret = process.env.AUTH_SECRET;
@@ -212,11 +241,30 @@ export function createBot(): Bot {
     }
     try {
       const token = createLoginLinkToken(linked.userId, Number(linked.telegramId), secret, 10);
-      const url = `${webUrl}/login?token=${encodeURIComponent(token)}&next=${encodeURIComponent("/admin")}`;
-      await ctx.reply(`Ссылка для входа в админ-панель действует 10 минут:\n${url}`);
+      const url = `${adminUrl}/login?token=${encodeURIComponent(token)}`;
+      await ctx.reply(
+        `Ссылка для входа в админ-панель действует 10 минут и одноразовая — открывайте её только один раз:\n${url}`,
+      );
     } catch (e) {
       console.error("failed to create admin login link", e);
       await ctx.reply("Не удалось создать ссылку для входа. Попробуйте ещё раз.");
+    }
+  };
+
+  bot.command(["login", "admin"], sendAdminLogin);
+
+  bot.command("promo", async (ctx) => {
+    const linked = ctx.from ? await findLinkedUser(ctx.from.id) : null;
+    if (!linked) return await ctx.reply("Нажмите /start, чтобы создать аккаунт.");
+    const raw = ctx.match?.trim() ?? "";
+    if (!raw) {
+      return await ctx.reply("Отправьте команду в виде /promo КОД_ПРОМОКОДА");
+    }
+    try {
+      const message = await redeemPromoCode(linked.userId, raw);
+      await ctx.reply(message);
+    } catch (e) {
+      await ctx.reply(e instanceof Error ? e.message : "Не удалось применить промокод.");
     }
   });
 
@@ -235,17 +283,25 @@ export function createBot(): Bot {
   bot.command("subscribe", async (ctx) => {
     const linked = ctx.from ? await findLinkedUser(ctx.from.id) : null;
     if (!linked) return await ctx.reply("Нажмите /start, чтобы создать аккаунт и открыть Реплику.");
-    await ctx.reply(`Выберите тариф для оплаты Telegram Stars. Курс: 1 ⭐ = 1,3 ₽. START — 249 ₽ (${STAR_PRICES.START} ⭐), PRO — 999 ₽ (${STAR_PRICES.PRO} ⭐).`, { reply_markup: subscribeKeyboard() });
+    const plans = await activePlans();
+    await ctx.reply(
+      `Выберите тариф для оплаты Telegram Stars. Курс: 1 ⭐ = 1,3 ₽. START — ${Math.round(plans.START.priceMinor / 100)} ₽ (${plans.START.stars} ⭐), PRO — ${Math.round(plans.PRO.priceMinor / 100)} ₽ (${plans.PRO.stars} ⭐).`,
+      { reply_markup: await subscribeKeyboard() },
+    );
   });
 
   bot.callbackQuery(/^buy:(START|PRO)$/, async (ctx) => {
     const planCode = ctx.match?.[1] as "START" | "PRO";
     const linked = ctx.from ? await findLinkedUser(ctx.from.id) : null;
     if (!linked) { await ctx.answerCallbackQuery({ text: "Сначала нажмите /start" }); return; }
-    const plan = await prisma.plan.findUnique({ where: { code: planCode } });
-    if (!plan) { await ctx.answerCallbackQuery({ text: "Тариф не найден" }); return; }
-    const stars = STAR_PRICES[planCode] ?? starsForRubles(plan.priceMinor / 100);
-    const rubles = Math.round(plan.priceMinor / 100);
+    const [plan, plans] = await Promise.all([
+      prisma.plan.findUnique({ where: { code: planCode } }),
+      activePlans(),
+    ]);
+    if (!plan || !plan.isActive) { await ctx.answerCallbackQuery({ text: "Тариф недоступен" }); return; }
+    const priceMinor = plan.priceMinor;
+    const stars = plans[planCode].stars;
+    const rubles = Math.round(priceMinor / 100);
     const payload = `plan:${planCode}:user:${linked.userId}:ts:${Date.now()}`;
     const payment = await prisma.payment.create({
       data: {
@@ -323,7 +379,9 @@ export function createBot(): Bot {
   });
 
   bot.on("message:text", async (ctx) => {
-    await ctx.reply("Выберите пункт меню или нажмите /start.", { reply_markup: mainMenuKeyboard() });
+    const linked = ctx.from ? await findLinkedUser(ctx.from.id) : null;
+    const owner = !!ctx.from && isOwner(ctx.from.id, linked?.user.role ?? "");
+    await ctx.reply("Выберите пункт меню или нажмите /start.", { reply_markup: mainMenuKeyboard(owner) });
   });
 
   bot.catch((err) => console.error("bot error", err));

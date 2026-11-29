@@ -1,5 +1,4 @@
 import type { SpeechAssessmentResult } from "@english-saas/shared";
-import { GeminiSpeechProvider } from "./gemini";
 
 export interface SttProvider {
   name: string;
@@ -37,11 +36,7 @@ export class MockPronunciationAssessmentProvider implements PronunciationAssessm
   }
 }
 
-export function createSpeechProviders(env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env) {
-  const provider = (env.SPEECH_PROVIDER ?? env.AI_PROVIDER ?? "mock").toLowerCase();
-  if (provider === "gemini") {
-    const gemini = new GeminiSpeechProvider({ apiKey: env.GEMINI_API_KEY ?? env.AI_API_KEY, model: env.AI_MODEL, baseUrl: env.AI_BASE_URL });
-    return { stt: gemini as SttProvider, assessment: gemini as PronunciationAssessmentProvider };
-  }
+/** Legacy stubs only — the current A → B → C course has no speaking tasks. */
+export function createSpeechProviders(_env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env) {
   return { stt: new MockSttProvider(), assessment: new MockPronunciationAssessmentProvider() };
 }

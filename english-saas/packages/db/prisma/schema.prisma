@@ -36,6 +36,11 @@ enum PaymentStatus {
   REFUNDED
 }
 
+enum PromoKind {
+  SUBSCRIPTION
+  NEURONS
+}
+
 enum SubscriptionStatus {
   PENDING
   TRIALING
@@ -114,6 +119,7 @@ model User {
   status         UserStatus        @default(ACTIVE)
   locale         String            @default("ru")
   timezone       String            @default("Europe/Moscow")
+  neuronBonus    Int               @default(0)
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
   deletedAt      DateTime?
@@ -135,6 +141,7 @@ model User {
   speechSubmissions SpeechSubmission[]
   notifications  Notification[]
   auditLogs      AuditLog[]        @relation("AuditActor")
+  promoRedemptions PromoRedemption[]
   streak         Streak?
 
   @@index([role, status])
@@ -267,6 +274,7 @@ model Exercise {
   prompt    String
   payload   Json
   points    Int          @default(1)
+  isActive  Boolean      @default(true)
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
   lesson    Lesson       @relation(fields: [lessonId], references: [id], onDelete: Cascade)
@@ -505,6 +513,53 @@ model SpeechAssessment {
   raw                Json?
   createdAt          DateTime @default(now())
   submission         SpeechSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+}
+
+model PromoCode {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  kind      PromoKind
+  planCode  String?
+  neurons   Int      @default(0)
+  maxUses   Int      @default(1)
+  usedCount Int      @default(0)
+  expiresAt DateTime?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  redemptions PromoRedemption[]
+
+  @@index([isActive, createdAt])
+}
+
+model PromoRedemption {
+  id          String    @id @default(cuid())
+  promoCodeId String
+  userId      String
+  createdAt   DateTime  @default(now())
+  promoCode   PromoCode @relation(fields: [promoCodeId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([promoCodeId, userId])
+  @@index([userId, createdAt])
+}
+
+model Expense {
+  id          String   @id @default(cuid())
+  amountMinor Int
+  category    String
+  note        String?
+  spentAt     DateTime
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  @@index([isActive, spentAt])
+}
+
+model AdminLoginTokenUse {
+  jti     String   @id
+  usedAt  DateTime @default(now())
 }
 
 model Notification {

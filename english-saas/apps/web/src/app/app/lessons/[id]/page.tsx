@@ -23,7 +23,7 @@ export default async function LessonPage({
   const { limit } = await searchParams;
   const lesson = await prisma.lesson.findUnique({
     where: { id },
-    include: { module: { include: { course: true } }, exercises: { orderBy: { order: "asc" }, include: { attempts: { where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 1 } } } },
+    include: { module: { include: { course: true } }, exercises: { where: { isActive: true }, orderBy: { order: "asc" }, include: { attempts: { where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 1 } } } },
   });
   if (!lesson) notFound();
   const planCode = await getUserPlanCode(user.id);

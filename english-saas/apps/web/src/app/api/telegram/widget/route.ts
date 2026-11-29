@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifyTelegramWidgetData } from "@english-saas/integrations";
 import { ensureTelegramUser } from "@/lib/db";
-import { createSessionForUser, requireAdminRole, setSessionCookies } from "@/lib/auth";
+import { createSessionForUser, setSessionCookies } from "@/lib/auth";
 import { safeNext } from "@/lib/safe-next";
 
 export async function GET(request: Request) {
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
 
     const session = await createSessionForUser(user.id);
     const requested = safeNext(url.searchParams.get("next"), "");
-    const destination = requested || (requireAdminRole(user.role) ? "/admin" : "/app");
+    const destination = requested || "/app";
     const res = NextResponse.redirect(new URL(destination, request.url));
     setSessionCookies(res, session);
     return res;

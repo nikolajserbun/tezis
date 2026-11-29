@@ -1,0 +1,26 @@
+{
+  "name": "@english-saas/admin",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "build": "vite build",
+    "start": "vite preview --host 127.0.0.1 --port 5173",
+    "lint": "echo 'lint:admin'",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "echo 'test:admin'"
+  },
+  "dependencies": {
+    "@english-saas/shared": "workspace:*",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.6",
+    "@types/react-dom": "^19.1.5",
+    "@vitejs/plugin-react": "^4.7.0",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}

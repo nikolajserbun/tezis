@@ -1,10 +1,9 @@
 import crypto from "node:crypto";
 
 /**
- * Short-lived admin login link issued by the Telegram bot.
- * Mirrors Tezis: a signed JWT-like token, but signed with the shared
- * AUTH_SECRET using HMAC-SHA256 so both bot and web can use it without
- * another dependency.
+ * Short-lived one-time admin login link issued by the Telegram bot.
+ * It is a signed JWT-like token using the shared AUTH_SECRET with
+ * HMAC-SHA256, so both bot and web can use it without another dependency.
  */
 export type LoginLinkPayload = {
   typ: "login_link";

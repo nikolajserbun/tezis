@@ -27,29 +27,31 @@ pnpm dev
 
 ## Структура
 
-- `apps/web` — сайт, личный кабинет, админка, Mini App routes
+- `apps/web` — сайт, личный кабинет, Mini App routes и admin API (`/api/admin/**`)
+- `apps/admin` — отдельный Vite SPA админ-панели (только для владельца)
 - `apps/bot` — Telegram bot
 - `apps/worker` — фоновые задачи BullMQ
 - `packages/db` — Prisma schema/migrations/seed
 - `packages/shared` — Zod-схемы, типы, RBAC, доменные константы
-- `packages/integrations` — адаптеры платежей, AI, STT, Telegram
+- `packages/integrations` — адаптеры платежей, AI и Telegram
 
 ## Деплой (Vercel + Supabase)
 
-Production: `https://english-saas-ten.vercel.app`. Vercel-проект `english-saas`, Root Directory `english-saas/apps/web`, Node 24.x. Сборка: `pnpm --filter @english-saas/db db:generate && pnpm build`. База — Supabase Postgres (session pooler, `?sslmode=require`), дополнительные файлы исходников из монорепозитория включены (`sourceFilesOutsideRootDirectory`).
+Production web: `https://english-saas-ten.vercel.app`. Vercel-проект `english-saas`, Root Directory `apps/web`, Node 24.x. Сборка: `pnpm --filter @english-saas/db db:generate && pnpm build`. Admin SPA деплоится отдельным Vercel-проектом с Root Directory `apps/admin` и `VITE_API_BASE_URL=https://english-saas-ten.vercel.app`. База — Supabase Postgres (session pooler, `?sslmode=require`), дополнительные файлы исходников из монорепозитория включены (`sourceFilesOutsideRootDirectory`).
 
-Обязательные env в Vercel (Production и Preview): `DATABASE_URL`, `AUTH_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `WEB_URL`, `AUTH_URL`, `MINIAPP_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`, `AI_PROVIDER`, `SPEECH_PROVIDER`, `STT_PROVIDER`, `SPEECH_ASSESSMENT_PROVIDER`, `CRON_SECRET`.
+Обязательные env web/bot: `DATABASE_URL`, `AUTH_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `WEB_URL`, `AUTH_URL`, `MINIAPP_URL`, `ADMIN_URL`, `OWNER_TG_ID`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`, `AI_PROVIDER`, `CRON_SECRET`. На admin SPA нужен только `VITE_API_BASE_URL`. `ADMIN_URL` на web должен совпадать с доменом admin SPA — он используется для CORS и ссылки входа.
 
-Для реального AI-чата (`AI_PROVIDER=cloudflare` или `openai`) задайте `AI_API_KEY`, `AI_MODEL` и либо `AI_BASE_URL`, либо `CLOUDFLARE_ACCOUNT_ID`. `AI_NEURONS_PER_1K_TOKENS` задаёт оценку расхода, если провайдер не возвращает `usage.neurons`. `GEMINI_API_KEY` не используется. Цены Stars фиксированы: 1 ⭐ = 1,3 ₽, START — 192 ⭐, PRO — 769 ⭐.
+Для реального AI-чата (`AI_PROVIDER=cloudflare`, `openai` или `openai-compatible`) задайте `AI_API_KEY`, `AI_MODEL` и либо `AI_BASE_URL`, либо `CLOUDFLARE_ACCOUNT_ID`. Без конфигурации или при неизвестном провайдере включается безопасный mock. `AI_NEURONS_PER_1K_TOKENS` задаёт оценку расхода, если провайдер не возвращает `usage.neurons`. `GEMINI_API_KEY` не используется. Цены Stars фиксированы: 1 ⭐ = 1,3 ₽, START — 192 ⭐, PRO — 769 ⭐.
 
 Supabase Free приостанавливает проект после 1 недели без активности. Vercel Cron раз в день (`0 6 * * *`) вызывает `/api/cron/ping`, который делает запись в БД и не даёт проекту уснуть. Маршрут защищён `CRON_SECRET` (Vercel автоматически передаёт `Authorization: Bearer $CRON_SECRET`). Надёжнее всего перевести организацию Supabase на Pro: на платных планах проекты не приостанавливаются.
 
-Схема и сид на production применяются вручную:
+Схема применяется миграциями при сборке web (`node apps/web/migrate-deploy.mjs`). Для ручного применения:
 
 ```bash
-DATABASE_URL=... pnpm --filter @english-saas/db exec prisma db push
-SEED_OWNER_PASSWORD=... NODE_ENV=production pnpm --filter @english-saas/db db:seed
+DATABASE_URL=... pnpm --filter @english-saas/db exec prisma migrate deploy
 ```
+
+Сид создаёт недостающие тарифы, канонические уроки/упражнения и владельца, но по умолчанию не перезаписывает существующие записи. Явное обновление: `SEED_FORCE=1 pnpm --filter @english-saas/db db:seed`.
 
 Регистрация Telegram webhook после деплоя:
 
@@ -57,7 +59,7 @@ SEED_OWNER_PASSWORD=... NODE_ENV=production pnpm --filter @english-saas/db db:se
 WEB_URL=https://english-saas-ten.vercel.app pnpm --filter @english-saas/bot set-webhook
 ```
 
-Webhook-функция бота: `/api/telegram/webhook` (проверяет `X-Telegram-Bot-Api-Secret-Token`). Аудио на Vercel хранится как data URL в БД до подключения S3/Blob.
+Webhook-функция бота: `/api/telegram/webhook` (проверяет `X-Telegram-Bot-Api-Secret-Token`). Новый курс состоит только из уроков A → B → C; заданий на аудирование и произношение нет.
 
 ## Принципы (hard-to-change)
 

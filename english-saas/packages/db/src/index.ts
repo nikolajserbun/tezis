@@ -97,5 +97,62 @@ export async function ensureTelegramUser(tg: TelegramIdentity) {
   }
 }
 
+/** Redeems a promo code issued by the owner. Returns a Russian user-facing message. */
+export async function redeemPromoCode(userId: string, rawCode: string): Promise<string> {
+  const code = rawCode.trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{3,32}$/.test(code)) throw new Error("Некорректный промокод");
+
+  return prisma.$transaction(async (tx) => {
+    const promo = await tx.promoCode.findUnique({ where: { code } });
+    if (!promo || !promo.isActive) throw new Error("Промокод не найден");
+    if (promo.expiresAt && promo.expiresAt < new Date()) throw new Error("Срок действия промокода истёк");
+    if (promo.usedCount >= promo.maxUses) throw new Error("Лимит использований промокода исчерпан");
+    if (await tx.promoRedemption.findUnique({ where: { promoCodeId_userId: { promoCodeId: promo.id, userId } } })) {
+      throw new Error("Вы уже использовали этот промокод");
+    }
+
+    if (promo.kind === "SUBSCRIPTION") {
+      const active = await tx.entitlement.findMany({
+        where: { userId, status: "ACTIVE", code: { in: ["START", "PRO"] }, endsAt: { gt: new Date() } },
+      });
+      if (active.length > 0) throw new Error("У вас уже есть активная подписка");
+      const plan = await tx.plan.findUnique({ where: { code: promo.planCode ?? "START" } });
+      if (!plan) throw new Error("Тариф промокода не найден");
+      const start = new Date();
+      const end = new Date(start.getTime() + 30 * 24 * 60 * 60 * 1000);
+      const subscription = await tx.subscription.create({
+        data: {
+          userId,
+          planId: plan.id,
+          provider: "MANUAL",
+          status: "ACTIVE",
+          currentPeriodStart: start,
+          currentPeriodEnd: end,
+        },
+      });
+      await tx.entitlement.create({
+        data: {
+          userId,
+          subscriptionId: subscription.id,
+          code: plan.code,
+          status: "ACTIVE",
+          source: "MANUAL",
+          startsAt: start,
+          endsAt: end,
+          metadata: { promoCode: code },
+        },
+      });
+    } else {
+      await tx.user.update({ where: { id: userId }, data: { neuronBonus: { increment: promo.neurons } } });
+    }
+
+    await tx.promoRedemption.create({ data: { promoCodeId: promo.id, userId } });
+    await tx.promoCode.update({ where: { id: promo.id }, data: { usedCount: { increment: 1 } } });
+    return promo.kind === "SUBSCRIPTION"
+      ? `Промокод применён: подписка ${promo.planCode} активна 30 дней`
+      : `Промокод применён: начислено ${promo.neurons} нейронов`;
+  });
+}
+
 export * from "@prisma/client";
 

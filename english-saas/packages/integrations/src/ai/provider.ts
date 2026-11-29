@@ -1,5 +1,4 @@
 import type { AiTutorRequest } from "@english-saas/shared";
-import { GeminiLlmProvider } from "./gemini";
 import { OpenAiCompatibleLlmProvider } from "./openai-compatible";
 
 export interface AiCompletion {
@@ -64,18 +63,17 @@ export function openAiCompatibleBaseUrl(env: NodeJS.ProcessEnv | Record<string, 
 
 export function createLlmProvider(env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env): LlmProvider {
   const provider = (env.AI_PROVIDER ?? "mock").toLowerCase();
-  if (provider === "cloudflare" || provider === "openai") {
+  if (["cloudflare", "openai", "openai-compatible"].includes(provider)) {
     const baseUrl = openAiCompatibleBaseUrl(env);
-    if (!baseUrl) throw new Error("AI_BASE_URL или CLOUDFLARE_ACCOUNT_ID не настроены. Укажите их в окружении или используйте AI_PROVIDER=mock.");
-    return new OpenAiCompatibleLlmProvider({
-      apiKey: env.AI_API_KEY ?? "",
-      model: env.AI_MODEL ?? "@cf/meta/llama-3.1-8b-instruct",
-      baseUrl,
-      neuronsPer1kTokens: Number(env.AI_NEURONS_PER_1K_TOKENS ?? DEFAULT_NEURONS_PER_1K_TOKENS),
-    });
+    if (baseUrl) {
+      return new OpenAiCompatibleLlmProvider({
+        apiKey: env.AI_API_KEY ?? "",
+        model: env.AI_MODEL ?? "@cf/meta/llama-3.1-8b-instruct",
+        baseUrl,
+        neuronsPer1kTokens: Number(env.AI_NEURONS_PER_1K_TOKENS ?? DEFAULT_NEURONS_PER_1K_TOKENS),
+      });
+    }
   }
-  if (provider === "gemini") {
-    return new GeminiLlmProvider({ apiKey: env.GEMINI_API_KEY ?? env.AI_API_KEY, model: env.AI_MODEL, baseUrl: env.AI_BASE_URL });
-  }
+  // Missing configuration and unknown providers fall back to the offline mock.
   return new MockLlmProvider(env);
 }

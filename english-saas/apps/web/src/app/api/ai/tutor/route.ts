@@ -50,7 +50,7 @@ export async function POST(request: Request) {
   }
 
   const planCode = await getUserPlanCode(user.id);
-  const limit = planLimits(planCode).neuronsPerDay;
+  const limit = (await planLimits(planCode, user.id)).neuronsPerDay;
   if (limit <= 0) {
     return NextResponse.json({ error: "На бесплатном тарифе AI-чат недоступен. Оформите Stars-подписку.", planCode, limit: 0 }, { status: 402 });
   }

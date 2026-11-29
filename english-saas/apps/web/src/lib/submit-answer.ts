@@ -15,14 +15,17 @@ export async function submitAnswerAction(formData: FormData) {
   let answer: unknown;
   try { answer = JSON.parse(rawAnswer); } catch { answer = { value: rawAnswer }; }
 
-  const exercise = await prisma.exercise.findUnique({ where: { id: exerciseId }, include: { lesson: { include: { module: { select: { courseId: true } } } } } });
+  const exercise = await prisma.exercise.findFirst({
+    where: { id: exerciseId, isActive: true },
+    include: { lesson: { include: { module: { select: { courseId: true } } } } },
+  });
   if (!exercise) return;
   const { assertCourseAccess, consumeLessonCompletion } = await import("./billing");
   await assertCourseAccess(user.id, exercise.lesson.module.courseId);
   const payload = parseExercisePayload(exercise.payload);
   const { isCorrect, score } = scoreExercise(payload, answer, exercise.points);
 
-  const lessonExercises = await prisma.exercise.findMany({ where: { lessonId }, select: { id: true, points: true } });
+  const lessonExercises = await prisma.exercise.findMany({ where: { lessonId, isActive: true }, select: { id: true, points: true } });
   const existingAttempts = await prisma.exerciseAttempt.findMany({
     where: { userId: user.id, exerciseId: { in: lessonExercises.map((e) => e.id) } },
     orderBy: { createdAt: "desc" },

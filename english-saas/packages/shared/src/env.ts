@@ -19,9 +19,6 @@ export const serverEnvSchema = z.object({
   TELEGRAM_STARS_ENABLED: bool,
   AI_PROVIDER: z.string().default("mock"),
   AI_API_KEY: z.string().optional(),
-  STT_PROVIDER: z.string().default("mock"),
-  STT_API_KEY: z.string().optional(),
-  SPEECH_ASSESSMENT_PROVIDER: z.string().default("mock"),
   S3_BUCKET: z.string().optional(),
   S3_ENDPOINT: z.string().optional(),
 });

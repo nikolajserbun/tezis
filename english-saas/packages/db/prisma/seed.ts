@@ -17,7 +17,6 @@ type ExerciseSeed = {
 const LESSON_A = "lesson-zero-a";
 const LESSON_B = "lesson-zero-b";
 const LESSON_C = "lesson-zero-c";
-const LESSON_IDS = [LESSON_A, LESSON_B, LESSON_C];
 
 const lessonContent: Record<string, Json> = {
   [LESSON_A]: {
@@ -304,27 +303,27 @@ const wordExercises: ExerciseSeed[] = [
     lessonId: LESSON_B,
     order: 5,
     type: ExerciseType.FILL_GAP,
-    prompt: "Вставьте пропущенную букву",
+    prompt: "Вставьте пропущенную букву и напишите слово целиком",
     points: 1,
-    payload: { type: "FILL_GAP", prompt: "Вставьте пропущенную букву", points: 1, text: "p_n", answers: ["pen"] },
+    payload: { type: "FILL_GAP", prompt: "Вставьте пропущенную букву и напишите слово целиком", points: 1, text: "p_n", answers: ["pen", "e"] },
   },
   {
     id: "ex-zero-b-06",
     lessonId: LESSON_B,
     order: 6,
     type: ExerciseType.FILL_GAP,
-    prompt: "Вставьте пропущенную букву",
+    prompt: "Вставьте пропущенную букву и напишите слово целиком",
     points: 1,
-    payload: { type: "FILL_GAP", prompt: "Вставьте пропущенную букву", points: 1, text: "c_t", answers: ["cat"] },
+    payload: { type: "FILL_GAP", prompt: "Вставьте пропущенную букву и напишите слово целиком", points: 1, text: "c_t", answers: ["cat", "a"] },
   },
   {
     id: "ex-zero-b-07",
     lessonId: LESSON_B,
     order: 7,
     type: ExerciseType.FILL_GAP,
-    prompt: "Вставьте пропущенную букву",
+    prompt: "Вставьте пропущенную букву и напишите слово целиком",
     points: 1,
-    payload: { type: "FILL_GAP", prompt: "Вставьте пропущенную букву", points: 1, text: "s_n", answers: ["sun"] },
+    payload: { type: "FILL_GAP", prompt: "Вставьте пропущенную букву и напишите слово целиком", points: 1, text: "s_n", answers: ["sun", "u"] },
   },
   {
     id: "ex-zero-b-08",
@@ -564,7 +563,7 @@ const presentSimpleExercises: ExerciseSeed[] = [
         { left: "I see", right: "Я вижу" },
         { left: "He sees", right: "Он видит" },
         { left: "She likes", right: "Ей нравится" },
-        { left: "They like", right: "Они любят" },
+        { left: "They like", right: "Им нравится" },
       ],
     },
   },
@@ -593,9 +592,11 @@ const presentSimpleExercises: ExerciseSeed[] = [
 ];
 
 async function main() {
+  const force = process.env.SEED_FORCE === "1";
+
   await prisma.plan.upsert({
     where: { code: "FREE" },
-    update: {
+    update: force ? {
       name: "Бесплатный",
       description: "1 урок в день, без AI-чата",
       priceMinor: 0,
@@ -604,7 +605,7 @@ async function main() {
       isActive: true,
       features: ["1 урок в день", "Ветка A → B → C", "AI-чат недоступен"],
       limits: { lessonsPerDay: 1, neuronsPerDay: 0 },
-    },
+    } : {},
     create: {
       code: "FREE",
       name: "Бесплатный",
@@ -619,7 +620,7 @@ async function main() {
 
   await prisma.plan.upsert({
     where: { code: "START" },
-    update: {
+    update: force ? {
       name: "Старт",
       description: "3 урока в день и 500 нейронов AI",
       priceMinor: 24900,
@@ -628,7 +629,7 @@ async function main() {
       isActive: true,
       features: ["3 урока в день", "500 нейронов в день", "AI-репетитор", "192 ⭐/мес"],
       limits: { lessonsPerDay: 3, neuronsPerDay: 500 },
-    },
+    } : {},
     create: {
       code: "START",
       name: "Старт",
@@ -643,7 +644,7 @@ async function main() {
 
   await prisma.plan.upsert({
     where: { code: "PRO" },
-    update: {
+    update: force ? {
       name: "Про",
       description: "Безлимитные уроки и 1500 нейронов AI",
       priceMinor: 99900,
@@ -652,7 +653,7 @@ async function main() {
       isActive: true,
       features: ["Безлимитные уроки", "1500 нейронов в день", "AI-репетитор", "769 ⭐/мес"],
       limits: { lessonsPerDay: null, neuronsPerDay: 1500 },
-    },
+    } : {},
     create: {
       code: "PRO",
       name: "Про",
@@ -673,7 +674,7 @@ async function main() {
   const ownerPasswordHash = await bcrypt.hash(ownerPassword, 12);
   await prisma.user.upsert({
     where: { email: ownerEmail },
-    update: { role: Role.OWNER, passwordHash: ownerPasswordHash, status: "ACTIVE" },
+    update: force ? { role: Role.OWNER, passwordHash: ownerPasswordHash, status: "ACTIVE" } : {},
     create: {
       email: ownerEmail,
       name: "Owner",
@@ -692,13 +693,13 @@ async function main() {
 
   const course = await prisma.course.upsert({
     where: { id: "course-zero-a1" },
-    update: {
+    update: force ? {
       slug: "english-zero-a1",
       title: "Английский с нуля",
       description: "Три первых шага: алфавит, простые слова и Present Simple.",
       level: CourseLevel.A1,
       published: true,
-    },
+    } : {},
     create: {
       id: "course-zero-a1",
       slug: "english-zero-a1",
@@ -711,7 +712,7 @@ async function main() {
 
   await prisma.module.upsert({
     where: { id: "module-zero-1" },
-    update: { courseId: course.id, order: 1, title: "Первый путь", description: "A — алфавит, B — первые слова, C — Present Simple." },
+    update: force ? { courseId: course.id, order: 1, title: "Первый путь", description: "A — алфавит, B — первые слова, C — Present Simple." } : {},
     create: { id: "module-zero-1", courseId: course.id, order: 1, title: "Первый путь", description: "A — алфавит, B — первые слова, C — Present Simple." },
   });
 
@@ -724,7 +725,7 @@ async function main() {
   for (const lesson of lessons) {
     await prisma.lesson.upsert({
       where: { id: lesson.id },
-      update: {
+      update: force ? {
         moduleId: "module-zero-1",
         order: lesson.order,
         title: lesson.title,
@@ -732,7 +733,7 @@ async function main() {
         content: lessonContent[lesson.id],
         estimatedMinutes: lesson.minutes,
         published: true,
-      },
+      } : {},
       create: {
         id: lesson.id,
         moduleId: "module-zero-1",
@@ -746,11 +747,26 @@ async function main() {
     });
   }
 
-  await prisma.speechSubmission.deleteMany({ where: { exercise: { lessonId: { in: LESSON_IDS } } } });
-  await prisma.exercise.deleteMany({ where: { lessonId: { in: LESSON_IDS } } });
-  await prisma.exercise.createMany({
-    data: withRotatedAnswers([...alphabetExercises(), ...wordExercises, ...presentSimpleExercises]),
-  });
+  const exercises = withRotatedAnswers([...alphabetExercises(), ...wordExercises, ...presentSimpleExercises]);
+  for (const exercise of exercises) {
+    const existing = await prisma.exercise.findUnique({ where: { id: exercise.id } });
+    if (existing) {
+      if (force) {
+        await prisma.exercise.update({
+          where: { id: exercise.id },
+          data: {
+            order: exercise.order,
+            type: exercise.type,
+            prompt: exercise.prompt,
+            points: exercise.points,
+            payload: exercise.payload as any,
+          },
+        });
+      }
+      continue;
+    }
+    await prisma.exercise.create({ data: exercise as any });
+  }
 
   console.log("Seed complete", { ownerEmail, course: course.slug, lessons: lessons.length });
 }

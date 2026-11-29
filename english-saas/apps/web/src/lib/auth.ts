@@ -3,10 +3,10 @@ import crypto from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { prisma } from "./db";
-import { Role, type Role as RoleType } from "@english-saas/shared";
 
 const SESSION_COOKIE = "es_session";
 const REFRESH_COOKIE = "es_refresh";
+const ADMIN_REFRESH_COOKIE = "es_admin_refresh";
 const REFRESH_COOKIE_PATH = "/api/auth";
 const ACCESS_TTL_SEC = 60 * 60 * 12;
 const REFRESH_TTL_SEC = 60 * 60 * 24 * 30;
@@ -30,11 +30,11 @@ function tokenHash(token: string) {
   return crypto.createHash("sha256").update(token).digest("hex");
 }
 
-function cookieOptions(expires: Date, path = "/") {
+function cookieOptions(expires: Date, path = "/", sameSite: "lax" | "none" = "lax") {
   return {
     httpOnly: true,
-    sameSite: "lax" as const,
-    secure: process.env.NODE_ENV === "production",
+    sameSite,
+    secure: sameSite === "none" || process.env.NODE_ENV === "production",
     expires,
     path,
   };
@@ -76,6 +76,56 @@ export function setSessionCookies(res: { cookies: { set: (name: string, value: s
   res.cookies.set(REFRESH_COOKIE, tokens.refreshToken, cookieOptions(tokens.refreshExpiresAt, REFRESH_COOKIE_PATH));
 }
 
+type CookieSetOptions = ReturnType<typeof cookieOptions> & { maxAge?: number };
+
+type CookieResponse = {
+  cookies: {
+    set: (name: string, value: string, options: CookieSetOptions) => void;
+  };
+};
+
+/** Cross-site refresh cookie used only by the separate admin SPA. */
+export function setAdminRefreshCookie(res: CookieResponse, tokens: SessionTokens) {
+  res.cookies.set(ADMIN_REFRESH_COOKIE, tokens.refreshToken, cookieOptions(tokens.refreshExpiresAt, REFRESH_COOKIE_PATH, "none"));
+}
+
+export function clearAdminRefreshCookie(res: CookieResponse) {
+  res.cookies.set(ADMIN_REFRESH_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "none",
+    secure: true,
+    expires: new Date(0),
+    path: REFRESH_COOKIE_PATH,
+    maxAge: 0,
+  });
+}
+
+export function adminRefreshTokenFromRequest(request: Request): string | null {
+  const raw = request.headers.get("cookie") ?? "";
+  const value = raw.match(/(?:^|;\s*)es_admin_refresh=([^;]+)/)?.[1];
+  return value ? decodeURIComponent(value) : null;
+}
+
+/** Verifies a Bearer access token and returns the user id, or null. */
+export async function verifyAccessToken(token: string): Promise<string | null> {
+  try {
+    const { payload } = await jwtVerify(token, secret(), {
+      issuer: process.env.JWT_ISSUER ?? "english-saas",
+      audience: process.env.JWT_AUDIENCE ?? "english-saas",
+    });
+    const userId = String(payload.sub ?? "");
+    if (!userId || payload.typ !== "access") return null;
+    const session = await prisma.session.findUnique({
+      where: { tokenHash: tokenHash(token) },
+      select: { expiresAt: true, userId: true },
+    });
+    if (!session || session.userId !== userId || session.expiresAt < new Date()) return null;
+    return userId;
+  } catch {
+    return null;
+  }
+}
+
 /** Server Action variant. */
 export async function createSession(userId: string) {
   const tokens = await createSessionForUser(userId);
@@ -87,7 +137,7 @@ export async function createSession(userId: string) {
 
 /**
  * Rotates a refresh token. If a revoked token is replayed, the whole family is
- * revoked — the same theft detection Tezis uses.
+ * revoked to detect token theft.
  */
 export async function refreshSession(rawToken: string): Promise<SessionTokens> {
   const record = await prisma.refreshSession.findUnique({ where: { tokenHash: tokenHash(rawToken) } });
@@ -168,12 +218,4 @@ export async function getCurrentUser() {
   } catch {
     return null;
   }
-}
-
-export function hasRole(user: { role: RoleType } | null, roles: RoleType[]) {
-  return !!user && roles.includes(user.role);
-}
-
-export function requireAdminRole(role: RoleType) {
-  return ([Role.OWNER, Role.ADMIN, Role.CONTENT_MANAGER, Role.SUPPORT] as RoleType[]).includes(role);
 }
