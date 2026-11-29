@@ -79,10 +79,6 @@ export default async function MiniAppPage() {
     .sort((a, b) => a.title.localeCompare(b.title, "ru"));
 
   const botUsername = process.env.TELEGRAM_BOT_USERNAME?.replace(/^@/, "") ?? "";
-  const base = process.env.WEB_URL?.replace(/\/$/, "") ?? "";
-  const telegramAuthUrl = botUsername
-    ? `${base}/api/telegram/widget?next=${encodeURIComponent("/miniapp")}`
-    : "";
 
   return (
     <main className="play-mini-page">
@@ -106,7 +102,6 @@ export default async function MiniAppPage() {
           lessonTitle={lesson?.title ?? "Первый урок"}
           completedTree={completedTree}
           botUsername={botUsername}
-          telegramAuthUrl={telegramAuthUrl}
         />
       </div>
     </main>

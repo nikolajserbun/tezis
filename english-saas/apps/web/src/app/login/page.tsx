@@ -4,48 +4,44 @@ import { safeNext } from "@/lib/safe-next";
 import { Mascot } from "@/components/Mascot";
 import { PlayHeader } from "@/components/PlayHeader";
 import { PlayFooter } from "@/components/PlayFooter";
-import { TelegramLoginButton } from "@/components/TelegramLoginButton";
 import { AdminLinkLogin } from "@/components/AdminLinkLogin";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; token?: string }> }) {
   const sp = await searchParams;
-  const next = safeNext(sp.next, "/app");
   const token = sp.token ?? "";
   const bot = process.env.TELEGRAM_BOT_USERNAME?.replace(/^@/, "") ?? "";
+  const botUrl = bot ? `https://t.me/${bot}?start=menu` : "";
 
-  // A valid refresh cookie can restore the session after the access cookie
-  // expires; SessionRefresher triggers router.refresh(), which lands here.
   const current = token ? null : await getCurrentUser();
   if (current) {
     redirect(safeNext(sp.next, requireAdminRole(current.role) ? "/admin" : "/app") as any);
   }
 
+  // Only the bot-issued admin link is still handled here. Regular users enter
+  // through the bot menu and Mini App, not through a web login form.
+  if (!token && botUrl) redirect(botUrl as any);
+
   return (
     <main className="play" id="top">
-      <PlayHeader actions={<a href="/register" className="play-nav-cta">Регистрация</a>} />
+      <PlayHeader />
       <section className="play-section wrap">
         <div className="play-lesson">
           <div className="play-plan">
             <div className="app-play-hello">
-              <div><span>С возвращением</span><h1>Вход</h1></div>
+              <div><span>Реплика</span><h1>Вход</h1></div>
               <Mascot mood="cheer" className="app-play-hello-mascot" />
             </div>
 
             {token ? (
               <AdminLinkLogin token={token} />
             ) : (
-              <>
-                <p className="play-art-label">Вход через Telegram — пароль не нужен.</p>
-                <TelegramLoginButton next={next} label="Быстрый вход через Telegram" />
-                {bot && (
-                  <p className="play-art-label">
-                    Или <a href={`https://t.me/${bot}`} className="play-link" target="_blank" rel="noreferrer">откройте бота</a> и нажмите /start.
-                  </p>
+              <p className="play-art-label">
+                {botUrl ? (
+                  <>Откройте <a href={botUrl} className="play-link" target="_blank" rel="noreferrer">бота</a> и нажмите /start.</>
+                ) : (
+                  "Бот не настроен. Обратитесь в поддержку."
                 )}
-                {next.startsWith("/admin") && (
-                  <p className="play-form-note">Для входа в админку отправьте боту команду /login — он пришлёт ссылку.</p>
-                )}
-              </>
+              </p>
             )}
           </div>
           <div className="play-lesson-side">

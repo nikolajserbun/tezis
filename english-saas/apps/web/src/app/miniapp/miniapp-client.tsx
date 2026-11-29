@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Mascot } from "@/components/Mascot";
-import { TelegramLoginWidget } from "@/components/TelegramLoginWidget";
 import type { CompletedCourse } from "./page";
 
 type MiniUser = {
@@ -26,7 +25,6 @@ type Props = {
   lessonTitle: string;
   completedTree: CompletedCourse[];
   botUsername: string;
-  telegramAuthUrl: string;
 };
 
 const LEVELS = ["A1", "A2", "B1", "B2", "C1"] as const;
@@ -39,7 +37,6 @@ export function MiniAppClient({
   lessonTitle,
   completedTree,
   botUsername,
-  telegramAuthUrl,
 }: Props) {
   const router = useRouter();
   const [user, setUser] = useState<MiniUser | null>(initialUser);
@@ -196,19 +193,14 @@ export function MiniAppClient({
 
           {telegram === "available" ? (
             <button type="button" onClick={loginWithTelegram} className="app-play-primary" disabled={busy}>
-              {busy ? "Входим..." : autoAuth === "error" ? "Повторить вход через Telegram" : "Войти через Telegram"}
+              {busy ? "Входим..." : "Повторить"}
             </button>
           ) : telegram === "unavailable" && botUsername ? (
             <>
-              <a href={`https://t.me/${botUsername}`} className="app-play-primary" target="_blank" rel="noreferrer">
+              <a href={`https://t.me/${botUsername}?start=menu`} className="app-play-primary" target="_blank" rel="noreferrer">
                 Открыть бота и нажать /start
               </a>
               <p className="app-play-hint">После /start вернитесь сюда через кнопку Mini App.</p>
-              <TelegramLoginWidget
-                bot={botUsername}
-                authUrl={telegramAuthUrl}
-                label="Войти или зарегистрироваться через Telegram"
-              />
             </>
           ) : null}
           {error && <div className="play-form-error">{error}</div>}

@@ -11,6 +11,9 @@ const path = [
 ];
 
 export default function HomePage() {
+  const bot = process.env.TELEGRAM_BOT_USERNAME?.replace(/^@/, "") ?? "";
+  const botUrl = bot ? `https://t.me/${bot}?start=menu` : "/miniapp";
+
   return (
     <main className="play" id="top">
       <PlayHeader
@@ -20,10 +23,7 @@ export default function HomePage() {
           { href: "#plans", label: "Тарифы" },
         ]}
         actions={
-          <>
-            <a href="/login" className="play-nav-login">Войти</a>
-            <a href="/app" className="play-nav-cta">Открыть кабинет</a>
-          </>
+          <a href={botUrl} className="play-nav-cta" target="_blank" rel="noreferrer">Открыть в Telegram</a>
         }
       />
 
@@ -33,7 +33,7 @@ export default function HomePage() {
           <h1>Учите язык.<br />Копите серию.</h1>
           <p>Короткие уроки, понятные вопросы и маленькая победа после каждого ответа. Начните с простой фразы — и говорите свободнее каждый день.</p>
           <div className="play-hero-actions">
-            <a href="/register" className="play-btn play-btn--primary">Начать бесплатно</a>
+            <a href={botUrl} className="play-btn play-btn--primary">Начать бесплатно</a>
             <a href="#path" className="play-btn play-btn--light">Посмотреть путь</a>
           </div>
           <div className="play-stats">
@@ -68,7 +68,7 @@ export default function HomePage() {
           {path.map((item, index) => (
             <a
               key={item.title}
-              href="/register"
+              href={botUrl}
               className={`play-node play-node--${item.state}`}
               aria-label={`Урок ${index + 1}: ${item.title}`}
             >
@@ -79,7 +79,7 @@ export default function HomePage() {
         </div>
         <div className="play-node-detail">
           <span>Урок 3 · Знакомство</span>
-          <a href="/register">Начать обучение →</a>
+          <a href={botUrl}>Начать обучение →</a>
         </div>
       </section>
 
@@ -94,12 +94,12 @@ export default function HomePage() {
             <h3>Переведите фразу</h3>
             <p className="play-lesson-prompt">Я работаю в Москве</p>
             <div className="play-lesson-options">
-              <a href="/register" className="is-pick">I work in Moscow</a>
-              <a href="/register">I am work in Moscow</a>
-              <a href="/register">I working in Moscow</a>
+              <a href={botUrl} className="is-pick">I work in Moscow</a>
+              <a href={botUrl}>I am work in Moscow</a>
+              <a href={botUrl}>I working in Moscow</a>
             </div>
             <div className="play-lesson-feedback"><span>Выберите вариант — мы сразу покажем, верно ли это.</span></div>
-            <a href="/register" className="play-btn play-btn--primary play-lesson-next">Попробовать в кабинете</a>
+            <a href={botUrl} className="play-btn play-btn--primary play-lesson-next">Попробовать в кабинете</a>
           </div>
           <div className="play-lesson-side">
             <Mascot mood="happy" className="play-lesson-mascot" />
@@ -138,7 +138,7 @@ export default function HomePage() {
             <h3>Бесплатно</h3>
             <p className="play-plan-price">0 ₽</p>
             <ul><li>Базовые уроки</li><li>Серия и XP</li><li>10 AI-сообщений в день</li></ul>
-            <a href="/register" className="play-plan-btn">Начать</a>
+            <a href={botUrl} className="play-plan-btn">Начать</a>
           </article>
           <article className="play-plan play-plan--featured">
             <span className="play-plan-badge">Лучший выбор</span>
