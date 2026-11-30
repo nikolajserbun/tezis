@@ -363,7 +363,7 @@ export function MiniAppClient({
             <small>Статистика хранится в вашем аккаунте</small>
           </div>
           <div className="app-play-skill">
-            <span>⚡ Уровень <b>{user?.level ?? "A1"} · {user?.studyMinutesPerDay ?? 15} мин/день</b></span>
+            <span>⚡ <b>{user?.studyMinutesPerDay ?? 15} мин/день</b></span>
             <i><em style={{ width: "40%" }} /></i>
             <small>{user?.goal ? `Цель: ${user.goal}` : "Цель не выбрана"}</small>
           </div>

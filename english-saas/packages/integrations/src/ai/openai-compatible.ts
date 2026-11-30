@@ -5,6 +5,7 @@ type OpenAiCompatibleOpts = {
   model?: string;
   baseUrl: string;
   neuronsPer1kTokens?: number;
+  maxTokens?: number;
 };
 
 export class OpenAiCompatibleLlmProvider implements LlmProvider {
@@ -13,6 +14,7 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
   private model: string;
   private baseUrl: string;
   private rate: number;
+  private maxTokens: number;
 
   constructor(opts: OpenAiCompatibleOpts) {
     this.apiKey = opts.apiKey ?? "";
@@ -20,11 +22,13 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
     this.baseUrl = opts.baseUrl.replace(/\/$/, "");
     const rate = Number(opts.neuronsPer1kTokens ?? 25);
     this.rate = Number.isFinite(rate) ? Math.max(rate, 0) : 25;
+    const maxTokens = Number(opts.maxTokens ?? 1800);
+    this.maxTokens = Number.isFinite(maxTokens) && maxTokens > 0 ? Math.floor(maxTokens) : 1800;
     this.name = this.baseUrl.includes("cloudflare") ? "cloudflare" : "openai";
   }
 
   async complete(input: { system: string; messages: Array<{ role: "user" | "assistant"; content: string }>; maxTokens?: number }): Promise<AiCompletion> {
-    if (!this.apiKey) throw new Error("AI_API_KEY не настроен. Укажите его в окружении или используйте AI_PROVIDER=mock.");
+    if (!this.apiKey) throw new Error("AI_API_KEY не настроен. Укажите его в окружении.");
 
     const messages = [
       { role: "system", content: input.system },
@@ -34,14 +38,14 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
     const res = await fetch(`${this.baseUrl}/chat/completions`, {
       method: "POST",
       headers: {
-        "content-type": "application/json",
+        "content-type": "application/json; charset=utf-8",
         authorization: `Bearer ${this.apiKey}`,
       },
       body: JSON.stringify({
         model: this.model,
         messages,
         temperature: 0.7,
-        max_tokens: input.maxTokens ?? 600,
+        max_tokens: Math.max(1, Math.floor(input.maxTokens ?? this.maxTokens)),
       }),
     });
 

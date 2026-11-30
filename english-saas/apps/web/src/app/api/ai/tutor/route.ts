@@ -65,9 +65,8 @@ export async function POST(request: Request) {
     take: 8,
   });
 
-  const provider = createLlmProvider(process.env);
-
   try {
+    const provider = createLlmProvider(process.env);
     const result = await prisma.$transaction(async (tx) => {
       // Serialize Neuron spending for this user for the whole provider call.
       await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;

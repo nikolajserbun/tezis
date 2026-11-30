@@ -19,6 +19,11 @@ export const serverEnvSchema = z.object({
   TELEGRAM_STARS_ENABLED: bool,
   AI_PROVIDER: z.string().default("mock"),
   AI_API_KEY: z.string().optional(),
+  AI_BASE_URL: z.string().optional(),
+  AI_MODEL: z.string().optional(),
+  AI_MAX_TOKENS: z.string().optional(),
+  AI_NEURONS_PER_1K_TOKENS: z.string().optional(),
+  CLOUDFLARE_ACCOUNT_ID: z.string().optional(),
   S3_BUCKET: z.string().optional(),
   S3_ENDPOINT: z.string().optional(),
 });

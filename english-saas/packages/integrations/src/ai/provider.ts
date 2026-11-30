@@ -119,17 +119,27 @@ export function openAiCompatibleBaseUrl(env: NodeJS.ProcessEnv | Record<string, 
 
 export function createLlmProvider(env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env): LlmProvider {
   const provider = (env.AI_PROVIDER ?? "mock").toLowerCase();
+
+  // Mock is opt-in for local development only. A configured production chat
+  // must never silently fall back to canned answers.
+  if (provider === "mock" || provider === "offline") return new MockLlmProvider(env);
+
   if (["cloudflare", "openai", "openai-compatible"].includes(provider)) {
     const baseUrl = openAiCompatibleBaseUrl(env);
-    if (baseUrl) {
-      return new OpenAiCompatibleLlmProvider({
-        apiKey: env.AI_API_KEY ?? "",
-        model: env.AI_MODEL ?? "@cf/meta/llama-3.1-8b-instruct",
-        baseUrl,
-        neuronsPer1kTokens: Number(env.AI_NEURONS_PER_1K_TOKENS ?? DEFAULT_NEURONS_PER_1K_TOKENS),
-      });
+    if (!baseUrl) {
+      throw new Error("Для реального AI-чата укажите AI_BASE_URL или CLOUDFLARE_ACCOUNT_ID");
     }
+    if (!env.AI_API_KEY) {
+      throw new Error("AI_API_KEY не настроен — AI-чат недоступен");
+    }
+    return new OpenAiCompatibleLlmProvider({
+      apiKey: env.AI_API_KEY,
+      model: env.AI_MODEL ?? (provider === "cloudflare" ? "@cf/meta/llama-3.2-3b-instruct" : "gpt-4o-mini"),
+      baseUrl,
+      neuronsPer1kTokens: Number(env.AI_NEURONS_PER_1K_TOKENS ?? DEFAULT_NEURONS_PER_1K_TOKENS),
+      maxTokens: Number(env.AI_MAX_TOKENS ?? 1800),
+    });
   }
-  // Missing configuration and unknown providers fall back to the offline mock.
-  return new MockLlmProvider(env);
+
+  throw new Error(`Неизвестный AI_PROVIDER: ${provider}`);
 }
