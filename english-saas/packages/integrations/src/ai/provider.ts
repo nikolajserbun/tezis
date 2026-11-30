@@ -22,6 +22,61 @@ export function estimateNeurons(tokens: number, env: NodeJS.ProcessEnv | Record<
   return (Math.max(tokens, 0) * rate) / 1000;
 }
 
+const MOCK_DICTIONARY: Record<string, string> = {
+  apple: "яблоко",
+  book: "книга",
+  cat: "кот",
+  dog: "собака",
+  do: "вспомогательный глагол / делать",
+  does: "вспомогательный глагол (для he/she/it) / делать",
+  hello: "привет",
+  he: "он",
+  i: "я",
+  is: "глагол «быть» (для he/she/it)",
+  like: "нравиться / любить",
+  love: "любить",
+  pen: "ручка",
+  please: "пожалуйста",
+  she: "она",
+  sun: "солнце",
+  thank: "спасибо",
+  they: "они",
+  we: "мы",
+  you: "ты / вы",
+};
+
+/** Offline fallback that still reads like a tutor instead of a canned stub. */
+export function mockTutorReply(message: string, historyLength = 0): string {
+  const text = message.trim();
+  const lower = text.toLowerCase();
+  const quoted = text.match(/["«“'']([^"»”'']{1,60})["»”'']/)?.[1]?.trim();
+  const englishWords = text.match(/[A-Za-z][A-Za-z'-]*/g) ?? [];
+  const target = quoted ?? englishWords.find((word) => word.length > 2) ?? englishWords[0] ?? text.slice(0, 60);
+  const translation = target ? MOCK_DICTIONARY[target.toLowerCase()] : undefined;
+  const opener = ["Хороший вопрос.", "Давайте разберёмся.", "Смотрите."][historyLength % 3];
+  const asksGrammar = /present simple|grammar|грамматик|правило|время|do\/does/i.test(lower);
+  const asksTranslation = /перевед|translate|translation|знач|meaning|что значит|как перевод/i.test(lower);
+  const asksExample = /пример|example|как сказать|say/i.test(lower);
+
+  if (asksGrammar && /do|does/i.test(lower)) {
+    return `${opener} Do и does помогают задавать вопросы и строить отрицания в Present Simple. Do используем с I / you / we / they, а does — с he / she / it. После does глагол возвращается в начальную форму: не «does likes», а «does like». Пришлите своё предложение — покажу, где здесь нужно do, а где does.`;
+  }
+  if (asksGrammar) {
+    return `${opener} В Present Simple действие повторяется или является фактом. Основа — инфинитив без «to», а в третьем лице единственного числа добавляем -s/-es: she works, he goes. Если рядом есть вопрос или отрицание, появляется do/does. Напишите конкретное предложение — разберу его по частям.`;
+  }
+  if (asksTranslation) {
+    return translation
+      ? `${opener} «${target}» — это «${translation}». Лучше всего запоминать слово в фразе: пришлите предложение, где вы его встретили, и я покажу, как перевести его естественно.`
+      : `${opener} Без контекста «${target || text}» можно перевести по-разному. Пришлите полное предложение — тогда подберу точный вариант и объясню, почему он подходит.`;
+  }
+  if (asksExample) {
+    return `${opener} Для «${target || text}» проще начать с короткого примера и повторить его вслух: возьмите одну фразу, скажите её три раза, потом замените слово на своё. Напишите, какая фраза вас смущает, — составлю пару похожих примеров.`;
+  }
+  return translation
+    ? `${opener} Вы спрашиваете про «${target}». Это «${translation}». Если покажете фразу целиком, я объясню, как слово работает в контексте, и дам похожий пример.`
+    : `${opener} Давайте разберём «${target || text}». Напишите, где вы это встретили или какой вариант кажется неправильным, — я объясню по шагам и подберу пару примеров.`;
+}
+
 export class MockLlmProvider implements LlmProvider {
   name = "mock";
   private env: NodeJS.ProcessEnv | Record<string, string | undefined>;
@@ -32,10 +87,11 @@ export class MockLlmProvider implements LlmProvider {
 
   async complete(input: { system: string; messages: Array<{ role: "user" | "assistant"; content: string }> }): Promise<AiCompletion> {
     const last = [...input.messages].reverse().find((m) => m.role === "user")?.content ?? "";
+    const content = mockTutorReply(last, input.messages.length);
     const tokensIn = Math.ceil(last.length / 4);
-    const tokensOut = 30;
+    const tokensOut = Math.ceil(content.length / 4);
     return {
-      content: `Mock tutor response: I understood "${last.slice(0, 120)}". Let's practice this step by step.`,
+      content,
       tokensIn,
       tokensOut,
       neurons: estimateNeurons(tokensIn + tokensOut, this.env),

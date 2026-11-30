@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Mascot } from "@/components/Mascot";
 import { LessonPath, type LessonPathStep } from "@/components/LessonPath";
+import { PromoRedeemForm } from "@/components/PromoRedeemForm";
 import { MiniChat, type UsageSummary } from "./mini-chat";
 
 type MiniUser = {
@@ -389,6 +390,8 @@ export function MiniAppClient({
             <div><strong>Реплика Плюс</strong><small>Все темы и AI-репетитор</small></div>
             <a href="/app/billing" className="play-btn play-btn--primary">★ Stars</a>
           </div>
+
+          {user && <PromoRedeemForm label="Активировать" />}
         </section>
       )}
 

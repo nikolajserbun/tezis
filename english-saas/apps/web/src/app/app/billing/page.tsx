@@ -2,10 +2,11 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getUserPlanCode } from "@/lib/billing";
-import { starsForRubles } from "@english-saas/shared";
+import { planFeatures, planStars } from "@/lib/plan-view";
 import { Mascot } from "@/components/Mascot";
 import { PlayHeader } from "@/components/PlayHeader";
 import { PlayFooter } from "@/components/PlayFooter";
+import { PromoRedeemForm } from "@/components/PromoRedeemForm";
 
 export default async function BillingPage() {
   const user = await getCurrentUser();
@@ -19,7 +20,11 @@ export default async function BillingPage() {
   return (
     <main className="play" id="top">
       <PlayHeader
-        links={[{ href: "/app", label: "Путь" }, { href: "/app/profile", label: "Профиль" }]}
+        links={[
+          { href: "/app", label: "Путь" },
+          { href: "/app/profile", label: "Профиль" },
+          { href: "#promo", label: "Промокод" },
+        ]}
         actions={<a href="/app" className="play-nav-cta">К кабинету</a>}
       />
 
@@ -34,19 +39,17 @@ export default async function BillingPage() {
       <section className="play-section wrap">
         <div className="play-plans">
           {plans.map((plan) => {
-            const limits = plan.limits as { lessonsPerDay?: number | null; neuronsPerDay?: number };
-            const stars = plan.priceMinor > 0 ? starsForRubles(plan.priceMinor / 100) : 0;
+            const stars = planStars(plan.priceMinor);
             return (
               <article key={plan.id} className={`play-plan ${plan.code === "PRO" ? "play-plan--featured" : ""}`}>
                 {plan.code === "PRO" && <span className="play-plan-badge">Лучший выбор</span>}
                 <h3>{plan.name}</h3>
                 <p className="play-plan-price">{plan.priceMinor === 0 ? "0 ₽" : `${Math.round(plan.priceMinor / 100)} ₽`}<small>/мес</small></p>
                 {stars > 0 && <p className="play-art-label">{stars} ⭐/мес · курс 1 ⭐ = 1,3 ₽</p>}
-                <p className="play-art-label">{plan.description}</p>
-                <p className="play-art-label">
-                  Уроков: <b>{limits.lessonsPerDay === null ? "безлимит" : limits.lessonsPerDay ?? "—"} в день</b>
-                  {' · '}Нейронов: <b>{limits.neuronsPerDay ?? "—"} в день</b>
-                </p>
+                {plan.description && <p className="play-art-label">{plan.description}</p>}
+                <ul className="play-plan-features">
+                  {planFeatures(plan.features, plan).map((feature) => <li key={feature}>{feature}</li>)}
+                </ul>
                 {plan.priceMinor > 0 ? (
                   <a
                     href={`https://t.me/${process.env.TELEGRAM_BOT_USERNAME ?? "your_bot"}?start=subscribe_${plan.code}`}
@@ -62,6 +65,14 @@ export default async function BillingPage() {
             );
           })}
         </div>
+      </section>
+
+      <section className="play-section wrap" id="promo">
+        <div className="play-section-head">
+          <h2>Промокод</h2>
+          <p>Есть код? Введите его здесь — подписка или бонусные нейроны появятся сразу.</p>
+        </div>
+        <PromoRedeemForm />
       </section>
 
       <section className="play-section wrap">

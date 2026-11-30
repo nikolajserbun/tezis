@@ -1,6 +1,11 @@
 import { Mascot } from "@/components/Mascot";
 import { PlayHeader } from "@/components/PlayHeader";
 import { PlayFooter } from "@/components/PlayFooter";
+import { prisma } from "@/lib/db";
+import { planFeatures, planStars } from "@/lib/plan-view";
+
+/** Plan cards must always reflect what the owner edits in the admin panel. */
+export const dynamic = "force-dynamic";
 
 const lessons = [
   {
@@ -20,35 +25,23 @@ const lessons = [
   },
 ];
 
-const plans = [
-  {
-    code: "FREE",
-    price: "0 ₽",
-    detail: "/ мес",
-    features: ["1 урок в день", "0 нейронов", "Ветка A → B → C"],
-    cta: "Начать бесплатно",
-    featured: false,
-  },
-  {
-    code: "START",
-    price: "249 ₽",
-    detail: "= 192 Stars / мес",
-    features: ["3 урока в день", "500 нейронов", "AI-чат"],
-    cta: "Выбрать START",
-    featured: false,
-  },
-  {
-    code: "PRO",
-    price: "999 ₽",
-    detail: "= 769 Stars / мес",
-    features: ["Безлимитные уроки", "1500 нейронов", "AI-чат"],
-    cta: "Выбрать PRO",
-    featured: true,
-  },
-];
-
-export default function HomePage() {
-  const bot = process.env.TELEGRAM_BOT_USERNAME?.replace(/^@/, "") ?? "";
+export default async function HomePage() {
+  const [planRows, bot] = await Promise.all([
+    prisma.plan.findMany({ where: { isActive: true }, orderBy: { priceMinor: "asc" } }),
+    Promise.resolve(process.env.TELEGRAM_BOT_USERNAME?.replace(/^@/, "") ?? ""),
+  ]);
+  const plans = planRows.map((plan) => {
+    const stars = planStars(plan.priceMinor);
+    return {
+      code: plan.code,
+      name: plan.name || plan.code,
+      price: plan.priceMinor === 0 ? "0 ₽" : `${Math.round(plan.priceMinor / 100)} ₽`,
+      detail: stars > 0 ? `= ${stars} Stars / мес` : "/ мес",
+      features: planFeatures(plan.features, plan),
+      cta: plan.code === "FREE" ? "Начать бесплатно" : `Выбрать ${plan.code}`,
+      featured: plan.code === "PRO",
+    };
+  });
   const entryUrl = bot ? `https://t.me/${bot}?start=menu` : "/miniapp";
   const entryTarget = bot ? ("_blank" as const) : undefined;
   const entryRel = bot ? ("noreferrer" as const) : undefined;
@@ -126,7 +119,7 @@ export default function HomePage() {
       <section className="play-section wrap" id="plans">
         <div className="play-section-head">
           <h2>Выберите темп</h2>
-          <p>FREE — один урок в день. START и PRO открывают больше занятий и нейронов для AI-чата.</p>
+          <p>Актуальные цены, лимиты и возможности тарифов — прямо из настроек проекта.</p>
         </div>
         <div className="play-benefits">
           {plans.map((plan) => (
@@ -135,7 +128,7 @@ export default function HomePage() {
               key={plan.code}
             >
               {plan.featured && <span className="play-plan-badge">Лучший выбор</span>}
-              <h3>{plan.code}</h3>
+              <h3>{plan.name}</h3>
               <p className="play-plan-price">{plan.price} <small>{plan.detail}</small></p>
               <ul>
                 {plan.features.map((feature) => <li key={feature}>{feature}</li>)}
@@ -151,6 +144,9 @@ export default function HomePage() {
             </article>
           ))}
         </div>
+        <p className="play-art-label">
+          Промокод можно активировать в <a href="/app/billing" className="play-link">кабинете на странице подписки</a> или в боте командой /promo.
+        </p>
       </section>
 
       <section className="play-section wrap play-mini">

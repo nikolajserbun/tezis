@@ -45,9 +45,11 @@ export function middleware(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
   const isMutation = !["GET", "HEAD", "OPTIONS"].includes(request.method);
+  // Only the admin API is restricted to the admin SPA. Promo redemption is a
+  // regular user action from the website and Mini App, so it must stay usable.
   if (
     isMutation &&
-    (path.startsWith("/api/admin/") || path === "/api/promos/redeem") &&
+    path.startsWith("/api/admin/") &&
     request.headers.get("x-admin-client") !== "english-saas-admin"
   ) {
     return NextResponse.json({ error: "Некорректный клиент" }, { status: 403, headers });

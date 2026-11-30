@@ -355,6 +355,13 @@
 }
 .play-form-error { padding: 10px 14px; border-radius: 12px; background: #fff0ec; color: #b8402a; font-size: 13px; font-weight: 700; }
 .play-form-note { padding: 10px 14px; border-radius: 12px; background: #fff2c4; color: #8a6212; font-size: 13px; font-weight: 700; }
+.promo-form { gap: 10px; }
+.promo-form-row { display: flex; gap: 10px; align-items: stretch; }
+.promo-form-row .play-input { flex: 1; min-width: 0; }
+.promo-form-row .play-btn { white-space: nowrap; }
+@media (max-width: 560px) {
+  .promo-form-row { flex-direction: column; }
+}
 .telegram-login-wrap { margin-top: 4px; padding: 14px; border-radius: 20px; background: #e9f8ff; border: 2px solid #cceeff; text-align: center; }
 .telegram-login-wrap .play-art-label { display: block; margin-bottom: 8px; }
 .telegram-login-wrap iframe { max-width: 100% !important; }
