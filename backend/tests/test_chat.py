@@ -21,9 +21,12 @@ async def test_chat_answer_history_and_quota(session, user, fake_chat_llm) -> No
     assert answer.neurons_left < settings.free_neurons
     assert answer.neurons_left > 0
 
-    # The model receives the conversation as-is: no system role or canned text.
+    # The model receives the conversation as-is plus one language-only rule.
     sent = fake_chat_llm[0]
-    assert all(item["role"] != "system" for item in sent)
+    assert sent[0]["role"] == "system"
+    assert "русск" in sent[0]["content"].lower()
+    assert "Ответ модели" not in sent[0]["content"]
+    assert all(item["role"] != "system" for item in sent[1:])
     assert sent[-1]["role"] == "user"
     assert "Что умеет студия?" in sent[-1]["content"]
 
@@ -53,7 +56,23 @@ async def test_chat_without_web_search_sends_raw_question(session, user, fake_ch
         web_search=False,
     )
     assert answer.sources == []
-    assert fake_chat_llm[0] == [{"role": "user", "content": "Привет"}]
+    sent = fake_chat_llm[0]
+    assert sent[0]["role"] == "system"
+    assert sent[1:] == [{"role": "user", "content": "Привет"}]
+
+
+async def test_chat_repairs_latin_homoglyphs(
+    session, user, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def complete(messages, *, temperature=0.7, max_tokens=None, client=None):
+        return llm.Completion(text="Готовый пoст для кaнaла", tokens=10, neurons=1.0)
+
+    monkeypatch.setattr(llm, "is_enabled", lambda: True)
+    monkeypatch.setattr(llm, "complete_with_usage", complete)
+
+    answer = await chat.ask(session, user=user, message="Привет", web_search=False)
+
+    assert answer.message.content == "Готовый пост для канала"
 
 
 async def test_chat_stops_at_free_quota(session, user, fake_chat_llm) -> None:

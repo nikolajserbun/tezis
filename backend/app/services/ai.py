@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.errors import PaymentError
-from app.core.text import safe_html
+from app.core.text import RUSSIAN_STYLE_RULE, fix_mixed_script, safe_html
 from app.core.utils import utcnow
 from app.models import BrandProfile, Generation, UsageEvent, User
 from app.services import llm, referrals, subscriptions
@@ -64,7 +64,8 @@ def build_messages(
 ) -> list[dict[str, str]]:
     system = (
         "Ты — senior-редактор и контент-стратег для экспертов и малого бизнеса. "
-        "Пиши на русском языке живо и развёрнуто, как внимательный коллега: с пояснениями, "
+        f"{RUSSIAN_STYLE_RULE} "
+        "Пиши живо и развёрнуто, как внимательный коллега: с пояснениями, "
         "примерами, вопросами к читателю и честными выводами. Без воды и канцелярита. "
         "Не выдумывай факты, кейсы и цифры. Не обещай гарантированный доход. "
         "Для медицинских, юридических и финансовых тем добавляй уместную оговорку, "
@@ -333,7 +334,7 @@ class OpenAIProvider(AIProvider):
         )
         completion = await llm.complete_with_usage(messages, temperature=0.7)
         return AIResult(
-            text=safe_html(completion.text),
+            text=fix_mixed_script(safe_html(completion.text)),
             tokens=completion.tokens,
             neurons=completion.neurons,
         )

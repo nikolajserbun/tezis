@@ -8,12 +8,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.errors import PaymentError, ServiceUnavailable
-from app.core.text import safe_html
+from app.core.text import RUSSIAN_STYLE_RULE, fix_mixed_script, safe_html
 from app.core.utils import utcnow
 from app.models import ChatMessage, UsageEvent, User
 from app.services import llm, referrals, subscriptions, websearch
 
 MAX_HISTORY = 8
+
+# The chat stays unscripted: this single system rule only fixes the language,
+# it does not choose the topic, tone or answer.
+CHAT_LANGUAGE_PROMPT = (
+    f"Правило оформления: {RUSSIAN_STYLE_RULE} "
+    "Содержание и стиль ответа определяет пользователь."
+)
 
 
 @dataclass
@@ -69,10 +76,11 @@ async def _provider_answer(
     history: list[ChatMessage],
     result: websearch.SearchResult | None,
 ) -> tuple[str, int, float]:
-    """Send the conversation as-is: no system role, no canned answer, no steering."""
-    messages = [
+    """Send the conversation as-is, with one language-only rule: no canned answer."""
+    messages = [{"role": "system", "content": CHAT_LANGUAGE_PROMPT}]
+    messages.extend(
         {"role": item.role, "content": item.content[:2000]} for item in history
-    ]
+    )
     content = question
     if result is not None and result.items:
         content = f"{question}\n\n{_search_context(result)}"
@@ -129,7 +137,7 @@ async def ask(
         await session.rollback()
         raise
 
-    answer = safe_html(answer)
+    answer = fix_mixed_script(safe_html(answer))
     tokens = provider_tokens or max(80, len(answer) // 4)
     neurons = provider_neurons or llm.estimate_neurons(tokens)
     cost = max(tokens, 0) * settings.ai_cost_per_1k_minor // 1000
